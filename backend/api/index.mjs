@@ -329,6 +329,8 @@ const allowedMethods = {
 
 export async function handler(event) {
   const method = event?.requestContext?.http?.method?.toUpperCase()
+  if (method === 'OPTIONS') return { statusCode: 200, body: '' }
+
   const path = event?.rawPath ?? event?.requestContext?.http?.path
 
   try {

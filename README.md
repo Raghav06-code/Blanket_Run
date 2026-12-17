@@ -20,6 +20,38 @@ development-only handoff simulations.
 From `frontend/`, run `npm run build` for a production build, `npm run lint`
 for linting, or `npm test` for the mock handoff and stock-invariant checks.
 
+## Amplify Hosting
+
+The root `amplify.yml` builds the Vite app from `frontend/` and publishes
+`frontend/dist`. In the Amplify Console, set `AMPLIFY_MONOREPO_APP_ROOT` to
+`frontend`, then add these frontend build environment variables for each branch:
+
+| Variable | Value |
+| --- | --- |
+| `VITE_API_URL` | The deployed API Gateway HTTP API base URL |
+| `VITE_USER_POOL_ID` | Cognito user pool ID |
+| `VITE_USER_POOL_CLIENT_ID` | Cognito public app client ID |
+| `VITE_REGION` | `ap-south-1` |
+| `VITE_USE_MOCK` | `false` |
+
+These `VITE_*` values are included in browser assets; do not put secrets in
+them. The API client sends the Cognito ID token as
+`Authorization: Bearer <token>`. A 401 signs out the local session and returns
+the user to the branded sign-in screen with a re-login notice; a 403 shows the
+backend permission message or a role-specific fallback.
+
+For React Router deep links, configure an Amplify Hosting rewrite with source
+`</^[^.]+$/>`, target `/index.html`, and status `200 (Rewrite)`. It routes
+extensionless app paths to the SPA without rewriting JavaScript, CSS, or image
+assets.
+
+For the API Gateway HTTP API CORS configuration, allow the exact Amplify
+branch origin(s) and any custom domain, plus `http://localhost:5173` for local
+development. Allow methods `GET`, `POST`, `PATCH`, and `OPTIONS`; allow headers
+`Authorization` and `Content-Type`. Cookies are not used, so leave
+`Allow-Credentials` disabled. API Gateway handles preflight requests when CORS
+is configured there.
+
 ## Backend functions
 
 `backend/api` implements the authenticated HTTP API routes documented in

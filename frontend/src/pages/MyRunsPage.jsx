@@ -278,7 +278,7 @@ export default function MyRunsPage() {
       if (action === 'deliver') await deliverDelivery(delivery.deliveryId)
       if (action === 'return') await cancelDelivery(delivery.deliveryId)
       if (action === 'redirect') {
-        await redirectDelivery(delivery.deliveryId, { requestId: nextRequest.requestId })
+        await redirectDelivery(delivery.deliveryId, { newRequestId: nextRequest.requestId })
       }
 
       await refresh()

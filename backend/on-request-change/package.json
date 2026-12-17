@@ -1,5 +1,15 @@
 {
   "name": "blanket-run-on-request-change",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "scripts": {
+    "check": "node --check index.mjs",
+    "test": "node --test *.test.mjs"
+  },
+  "devDependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1192.0",
+    "@aws-sdk/client-sns": "^3.1192.0",
+    "@aws-sdk/lib-dynamodb": "^3.1192.0",
+    "@aws-sdk/util-dynamodb": "^3.996.11"
+  }
 }

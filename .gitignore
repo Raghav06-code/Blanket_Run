@@ -3,3 +3,6 @@ node_modules/
 !.env.example
 dist/
 *.zip
+.env.aws
+.env.aws
+scripts/.env

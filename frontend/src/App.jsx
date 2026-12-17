@@ -1,5 +1,7 @@
 import { Authenticator } from '@aws-amplify/ui-react'
+import { useCallback, useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useOutletContext } from 'react-router-dom'
+import { SESSION_EXPIRED_EVENT } from './api/errors.js'
 import { authConfigurationError, isMockMode } from './auth/amplifyConfig.js'
 import { mockIdentity } from './api/mock.js'
 import AppShell from './layout/AppShell.jsx'
@@ -14,11 +16,12 @@ import PickupsPage from './pages/PickupsPage.jsx'
 import SectionPage from './pages/SectionPage.jsx'
 import './App.css'
 
-const AuthHeader = () => (
+const AuthHeader = ({ sessionNotice }) => (
   <header className="auth-brand">
     <span className="auth-brand__mark" aria-hidden="true">BR</span>
     <h1>Blanket Run</h1>
     <p>Warm layers reach the people who need them, without the guesswork.</p>
+    {sessionNotice && <p className="auth-brand__notice" role="status">{sessionNotice}</p>}
   </header>
 )
 
@@ -27,7 +30,11 @@ function RequireRole({ roles }) {
   return context.hasRole(roles) ? <Outlet context={context} /> : <Navigate to="/" replace />
 }
 
-function AppRoutes({ user, signOut }) {
+function AppRoutes({ user, signOut, onAuthenticated }) {
+  useEffect(() => {
+    onAuthenticated?.()
+  }, [onAuthenticated])
+
   return (
     <BrowserRouter>
       <Routes>
@@ -101,12 +108,25 @@ function ConfigurationNotice() {
 }
 
 export default function App() {
+  const [sessionNotice, setSessionNotice] = useState(null)
+  const clearSessionNotice = useCallback(() => setSessionNotice(null), [])
+
+  useEffect(() => {
+    const handleSessionExpired = () => {
+      setSessionNotice('Your session expired. Please sign in again.')
+    }
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired)
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired)
+  }, [])
+
   if (!isMockMode && authConfigurationError) return <ConfigurationNotice />
   if (isMockMode) return <AppRoutes user={getMockUser()} />
 
   return (
-    <Authenticator components={{ Header: AuthHeader }}>
-      {({ user, signOut }) => <AppRoutes user={user} signOut={signOut} />}
+    <Authenticator components={{ Header: () => <AuthHeader sessionNotice={sessionNotice} /> }}>
+      {({ user, signOut }) => (
+        <AppRoutes user={user} signOut={signOut} onAuthenticated={clearSessionNotice} />
+      )}
     </Authenticator>
   )
 }

@@ -1,16 +1,35 @@
-import { fetchAuthSession } from 'aws-amplify/auth'
+import { fetchAuthSession, signOut } from 'aws-amplify/auth'
 import { isMockMode } from '../auth/amplifyConfig.js'
-import { ApiError } from './errors.js'
+import { ApiError, SESSION_EXPIRED_EVENT } from './errors.js'
 import { mockApi } from './mock.js'
 
 const apiUrl = import.meta.env.VITE_API_URL?.replace(/\/+$/, '')
+const sessionExpiredMessage = 'Your sign-in session has expired. Please sign in again.'
+let signOutPromise = null
+
+async function signOutExpiredSession() {
+  if (!signOutPromise) {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
+    }
+    signOutPromise = signOut()
+  }
+  try {
+    await signOutPromise
+  } finally {
+    signOutPromise = null
+  }
+}
 
 export async function request(path, { method = 'GET', body } = {}) {
   if (!apiUrl) throw new ApiError(0, 'VITE_API_URL is not configured.')
 
   const session = await fetchAuthSession()
   const idToken = session.tokens?.idToken?.toString()
-  if (!idToken) throw new ApiError(401, 'Your sign-in session has expired. Please sign in again.')
+  if (!idToken) {
+    await signOutExpiredSession()
+    throw new ApiError(401, sessionExpiredMessage)
+  }
 
   const headers = new Headers({ Authorization: `Bearer ${idToken}` })
   const options = { method, headers }
@@ -32,7 +51,17 @@ export async function request(path, { method = 'GET', body } = {}) {
   }
 
   if (!response.ok) {
-    const message = typeof data?.message === 'string' ? data.message : `Request failed (${response.status}).`
+    if (response.status === 401) {
+      await signOutExpiredSession()
+      throw new ApiError(401, sessionExpiredMessage)
+    }
+    const responseMessage = typeof data?.message === 'string' && data.message.trim()
+      ? data.message
+      : null
+    const message = responseMessage
+      ?? (response.status === 403
+        ? 'Your account does not have permission to do that. Check that you are signed in with the right role.'
+        : `Request failed (${response.status}).`)
     throw new ApiError(response.status, message)
   }
 

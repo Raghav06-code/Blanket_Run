@@ -20,7 +20,7 @@ test('mock seed demonstrates both handoff races and preserves request stock', as
   assert.equal(change.deliveries.length, 1)
   assert.equal(change.deliveries[0].needsReview, true)
 
-  const redirected = await mockApi.redirectDelivery('delivery-enroute-demo', { requestId: 'request-tight-east' })
+  const redirected = await mockApi.redirectDelivery('delivery-enroute-demo', { newRequestId: 'request-tight-east' })
   assert.equal(redirected.status, 'PICKED_UP')
   assert.equal(redirected.needsReview, false)
   let requestsAfterRedirect = await mockApi.getRequests()

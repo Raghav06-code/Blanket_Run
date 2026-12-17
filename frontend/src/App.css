@@ -337,6 +337,15 @@
   line-height: 1.45;
 }
 
+.auth-brand .auth-brand__notice {
+  max-width: 26rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--color-info-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-info-text);
+  background: var(--color-info-bg);
+}
+
 [data-amplify-authenticator] {
   --amplify-colors-brand-primary-10: var(--color-blue-soft);
   --amplify-colors-brand-primary-80: var(--color-blue);

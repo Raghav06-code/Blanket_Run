@@ -331,10 +331,10 @@ export const mockApi = {
   },
 
   async redirectDelivery(deliveryId, input) {
-    if (typeof input?.requestId !== 'string') invalid('requestId is required to redirect a delivery.')
+    if (typeof input?.newRequestId !== 'string') invalid('newRequestId is required to redirect a delivery.')
     const { delivery, bundle, request: oldRequest } = getDeliveryAndRecords(deliveryId)
     if (!activeDeliveryStatuses.has(delivery.status)) throw new ApiError(409, 'Only an active delivery can be redirected.')
-    const nextRequest = getById(requests, 'requestId', input.requestId, 'Request')
+    const nextRequest = getById(requests, 'requestId', input.newRequestId, 'Request')
     if (nextRequest.requestId === oldRequest.requestId) invalid('Choose a different request for the redirect.')
     if (nextRequest.status !== 'OPEN' || nextRequest.itemType !== bundle.itemType || nextRequest.qtyOpen < delivery.qty) {
       throw new ApiError(409, 'The new request cannot accept this delivery.')

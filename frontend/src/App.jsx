@@ -1,0 +1,112 @@
+import { Authenticator } from '@aws-amplify/ui-react'
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useOutletContext } from 'react-router-dom'
+import { authConfigurationError, isMockMode } from './auth/amplifyConfig.js'
+import { mockIdentity } from './api/mock.js'
+import AppShell from './layout/AppShell.jsx'
+import OverviewPage from './pages/OverviewPage.jsx'
+import ActivityPage from './pages/ActivityPage.jsx'
+import HostPage from './pages/HostPage.jsx'
+import ShelterPage from './pages/ShelterPage.jsx'
+import MyRunsPage from './pages/MyRunsPage.jsx'
+import NeedsPage from './pages/NeedsPage.jsx'
+import MatchesPage from './pages/MatchesPage.jsx'
+import PickupsPage from './pages/PickupsPage.jsx'
+import SectionPage from './pages/SectionPage.jsx'
+import './App.css'
+
+const AuthHeader = () => (
+  <header className="auth-brand">
+    <span className="auth-brand__mark" aria-hidden="true">BR</span>
+    <h1>Blanket Run</h1>
+    <p>Warm layers reach the people who need them, without the guesswork.</p>
+  </header>
+)
+
+function RequireRole({ roles }) {
+  const context = useOutletContext()
+  return context.hasRole(roles) ? <Outlet context={context} /> : <Navigate to="/" replace />
+}
+
+function AppRoutes({ user, signOut }) {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route element={<AppShell user={user} signOut={signOut} />}>
+          <Route index element={<OverviewPage />} />
+          <Route element={<RequireRole roles={['volunteers', 'hosts', 'admins']} />}>
+            <Route path="pickups" element={<PickupsPage />} />
+            <Route path="bundles" element={<Navigate to="/pickups" replace />} />
+          </Route>
+          <Route element={<RequireRole roles={['volunteers', 'shelters', 'hosts', 'admins']} />}>
+            <Route path="needs" element={<NeedsPage />} />
+            <Route path="requests" element={<Navigate to="/needs" replace />} />
+          </Route>
+          <Route element={<RequireRole roles={['hosts', 'admins']} />}>
+            <Route path="locations" element={<SectionPage title="Locations" description="Collection points and shelters in the network." />} />
+            <Route path="host" element={<HostPage />} />
+          </Route>
+          <Route element={<RequireRole roles={['shelters', 'admins']} />}>
+            <Route path="shelter" element={<ShelterPage />} />
+          </Route>
+          <Route element={<RequireRole roles={['volunteers', 'admins']} />}>
+            <Route path="matches" element={<MatchesPage />} />
+          </Route>
+          <Route element={<RequireRole roles={['volunteers', 'shelters', 'admins']} />}>
+            <Route path="deliveries" element={<MyRunsPage />} />
+          </Route>
+          <Route element={<RequireRole roles={['volunteers', 'hosts', 'shelters', 'admins']} />}>
+            <Route path="feed" element={<ActivityPage />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
+  )
+}
+
+function getMockUser() {
+  const requestedRole = import.meta.env.DEV
+    ? new URLSearchParams(window.location.search).get('mockRole')
+    : null
+  const supportedRoles = ['volunteers', 'hosts', 'shelters', 'admins']
+  if (!supportedRoles.includes(requestedRole)) return mockIdentity
+
+  return {
+    ...mockIdentity,
+    role: requestedRole,
+    groups: [requestedRole],
+    locationId: requestedRole === 'hosts'
+      ? 'point-central'
+      : requestedRole === 'shelters'
+        ? 'shelter-north'
+        : null,
+  }
+}
+
+function ConfigurationNotice() {
+  return (
+    <main className="configuration-notice">
+      <div className="auth-brand">
+        <span className="auth-brand__mark" aria-hidden="true">BR</span>
+        <h1>Blanket Run</h1>
+        <p>Warm layers reach the people who need them, without the guesswork.</p>
+      </div>
+      <div role="alert">
+        <h2>Finish Cognito configuration</h2>
+        <p>{authConfigurationError}</p>
+        <p>Copy <code>frontend/.env.example</code> to <code>frontend/.env.local</code>, then restart Vite.</p>
+      </div>
+    </main>
+  )
+}
+
+export default function App() {
+  if (!isMockMode && authConfigurationError) return <ConfigurationNotice />
+  if (isMockMode) return <AppRoutes user={getMockUser()} />
+
+  return (
+    <Authenticator components={{ Header: AuthHeader }}>
+      {({ user, signOut }) => <AppRoutes user={user} signOut={signOut} />}
+    </Authenticator>
+  )
+}

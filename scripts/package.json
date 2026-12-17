@@ -1,0 +1,20 @@
+{
+  "name": "blanket-run-scripts",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.6.0"
+  },
+  "scripts": {
+    "seed": "node seed.mjs",
+    "reset-demo": "node reset-demo.mjs",
+    "race-test": "node race-test.mjs",
+    "audit": "node audit.mjs",
+    "test": "node --test *.test.mjs"
+  },
+  "dependencies": {
+    "@aws-sdk/client-cognito-identity-provider": "^3.1192.0",
+    "@aws-sdk/client-dynamodb": "^3.1192.0",
+    "@aws-sdk/lib-dynamodb": "^3.1192.0"
+  }
+}

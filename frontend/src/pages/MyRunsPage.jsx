@@ -217,7 +217,7 @@ function RunCard({
         <div className="run-card__actions">
           {canPickup && (
             <>
-              <Link className="button button--secondary" to={`/checkin?b=${encodeURIComponent(run.bundleId)}`}>
+              <Link className="button button--secondary" to="/checkin">
                 Scan to pick up
               </Link>
               {!needsReview && (

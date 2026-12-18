@@ -60,16 +60,29 @@ function PrintableLabel({ bundle, collectionPoint, onQrState }) {
 }
 
 export default function HostLabelsPage() {
-  const { locationId } = useOutletContext()
+  const { locationId, hasRole } = useOutletContext()
   const { data, error, loading, refresh } = useHostLabelData()
   const [searchParams] = useSearchParams()
   const [qrStates, setQrStates] = useState({})
+  const [selectedLocationId, setSelectedLocationId] = useState(searchParams.get('locationId') ?? '')
   const bundleId = searchParams.get('bundleId')
+  const isAdmin = hasRole(['admins'])
+  const canChooseLocation = isAdmin && !locationId
+  const missingHostLocation = !isAdmin && !locationId
+
+  const collectionPoints = useMemo(
+    () => (data?.locations ?? []).filter((location) => location.type === 'COLLECTION_POINT'),
+    [data?.locations],
+  )
+  const selectedPoint = collectionPoints.find((point) => point.locationId === selectedLocationId)
+    ?? collectionPoints.find((point) => point.locationId === searchParams.get('locationId'))
+    ?? collectionPoints[0]
+  const activeLocationId = canChooseLocation ? selectedPoint?.locationId ?? '' : locationId
 
   const availableBundles = useMemo(() => {
     if (!data) return []
-    return data.bundles.filter((bundle) => !locationId || bundle.collectionPointId === locationId)
-  }, [data, locationId])
+    return data.bundles.filter((bundle) => bundle.collectionPointId === activeLocationId)
+  }, [data, activeLocationId])
   const labels = useMemo(
     () => bundleId
       ? availableBundles.filter((bundle) => bundle.bundleId === bundleId)
@@ -96,6 +109,22 @@ export default function HostLabelsPage() {
 
       <div className="label-page__controls">
         <Link className="button button--quiet" to="/host">Back to Host desk</Link>
+        {canChooseLocation && (
+          <label className="label-location-select">
+            Collection point for labels
+            <select
+              value={activeLocationId}
+              disabled={!collectionPoints.length}
+              onChange={(event) => setSelectedLocationId(event.target.value)}
+            >
+              {collectionPoints.length
+                ? collectionPoints.map((point) => (
+                    <option key={point.locationId} value={point.locationId}>{point.name} · {point.area}</option>
+                  ))
+                : <option value="">{data ? 'No collection points available' : 'Loading collection points…'}</option>}
+            </select>
+          </label>
+        )}
         <button
           className="button button--primary"
           type="button"
@@ -111,6 +140,14 @@ export default function HostLabelsPage() {
       ) : error && !data ? (
         <EmptyState title="Labels couldn’t load" action={<button className="button button--secondary" type="button" onClick={() => void refresh()}>Try again</button>}>
           {error.message}
+        </EmptyState>
+      ) : missingHostLocation ? (
+        <p className="label-assignment-error" role="alert">
+          This account has no assigned collection point. Ask an administrator to set custom:locationId.
+        </p>
+      ) : canChooseLocation && data && !collectionPoints.length ? (
+        <EmptyState title="No collection points available">
+          Create a collection point before printing bundle labels.
         </EmptyState>
       ) : !labels.length ? (
         <EmptyState title={bundleId ? 'Bundle not found at this collection point' : 'No bundles to print'}>

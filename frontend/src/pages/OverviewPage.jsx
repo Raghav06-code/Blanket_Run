@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
-import { getBundles, getLocations, getRequests, mockControls } from '../api/client.js'
+import { getBundles, getDeliveries, getLocations, getRequests, mockControls } from '../api/client.js'
 import EmptyState from '../components/EmptyState.jsx'
 import Skeleton from '../components/Skeleton.jsx'
 import { isMockMode } from '../auth/amplifyConfig.js'
@@ -8,14 +8,15 @@ import usePolling from '../hooks/usePolling.js'
 
 const showMockControls = import.meta.env.DEV && isMockMode
 
-function useOverviewData() {
+function useOverviewData(isAdmin) {
   return usePolling(async () => {
-    const [locations, bundles, requests] = await Promise.all([
+    const [locations, bundles, requests, deliveries] = await Promise.all([
       getLocations(),
       getBundles(),
       getRequests(),
+      isAdmin ? getDeliveries() : Promise.resolve([]),
     ])
-    return { locations, bundles, requests }
+    return { locations, bundles, requests, deliveries }
   })
 }
 
@@ -31,7 +32,8 @@ function Metric({ label, value, detail }) {
 
 export default function OverviewPage() {
   const { onToast, hasRole } = useOutletContext()
-  const { data, error, loading, refresh } = useOverviewData()
+  const isAdmin = hasRole(['admins'])
+  const { data, error, loading, refresh } = useOverviewData(isAdmin)
   const [busyAction, setBusyAction] = useState(null)
 
   async function simulateClaim() {
@@ -70,6 +72,10 @@ export default function OverviewPage() {
   const availableBundles = data?.bundles.filter((bundle) => bundle.status === 'AVAILABLE').length ?? 0
   const openRequests = data?.requests.filter((request) => request.status === 'OPEN').length ?? 0
   const collectionPoints = data?.locations.filter((location) => location.type === 'COLLECTION_POINT').length ?? 0
+  const activeDeliveryCount = data?.deliveries.filter(
+    (delivery) => ['CLAIMED', 'PICKED_UP'].includes(delivery.status),
+  ).length ?? 0
+  const flaggedDeliveries = data?.deliveries.filter((delivery) => delivery.needsReview) ?? []
   const quickLinks = [
     { to: '/pickups', label: 'Find supplies', description: 'Browse bundles and collection points.', roles: ['volunteers', 'hosts', 'admins'] },
     { to: '/needs', label: 'View shelter needs', description: 'See open requests and their progress.', roles: ['volunteers', 'hosts', 'shelters', 'admins'] },
@@ -126,6 +132,47 @@ export default function OverviewPage() {
           </>
         )}
       </section>
+
+      {isAdmin && (
+        <section className="overview-section" aria-labelledby="admin-summary-title">
+          <div className="desk-section__heading">
+            <div>
+              <p className="eyebrow">Admin overview</p>
+              <h2 id="admin-summary-title">Network summary</h2>
+            </div>
+            {data && <span className="desk-section__subheading">Refreshes automatically</span>}
+          </div>
+
+          {loading && !data ? (
+            <div className="overview-metrics-skeleton">
+              <Skeleton lines={5} label="Loading administrator summary" />
+            </div>
+          ) : error && !data ? (
+            <EmptyState
+              title="Administrator summary couldn’t load"
+              action={<button className="button button--secondary" type="button" onClick={() => void refresh()}>Try again</button>}
+            >
+              {error.message}
+            </EmptyState>
+          ) : (
+            <>
+              <div className="overview-metrics overview-metrics--admin" role="group" aria-label="Administrator network totals">
+                <Metric label="Locations" value={data?.locations.length ?? 0} detail="collection points and shelters" />
+                <Metric label="Available bundles" value={availableBundles} detail="ready for pickup" />
+                <Metric label="Open requests" value={openRequests} detail="at local shelters" />
+                <Metric label="Active deliveries" value={activeDeliveryCount} detail="claimed or picked up" />
+                <Metric
+                  label="Flagged deliveries"
+                  value={flaggedDeliveries.length}
+                  detail={flaggedDeliveries.length
+                    ? <Link to="/deliveries?review=flagged">Review flagged deliveries</Link>
+                    : 'No deliveries need review'}
+                />
+              </div>
+            </>
+          )}
+        </section>
+      )}
 
       <section className="overview-section" aria-labelledby="quick-links-title">
         <div className="desk-section__heading">

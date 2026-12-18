@@ -5,8 +5,16 @@ import EmptyState from '../components/EmptyState.jsx'
 import Skeleton from '../components/Skeleton.jsx'
 import StatusChip from '../components/StatusChip.jsx'
 import usePolling from '../hooks/usePolling.js'
-import { relativeTime } from '../utils/relativeTime.js'
+import { formatBundleUpdated, getClaimedByLabel } from '../utils/hostDisplay.js'
 import './host-shelter-feed.css'
+
+const bundleFilters = [
+  { status: 'ALL', label: 'All' },
+  { status: 'AVAILABLE', label: 'Available' },
+  { status: 'CLAIMED', label: 'Claimed' },
+  { status: 'PICKED_UP', label: 'Picked Up' },
+  { status: 'DELIVERED', label: 'Delivered' },
+]
 
 function useHostData() {
   return usePolling(async () => {
@@ -21,32 +29,51 @@ function hostErrorMessage(error) {
 }
 
 export default function HostPage() {
-  const { locationId, onToast } = useOutletContext()
+  const { locationId, hasRole, onToast } = useOutletContext()
   const { data, error, loading, refresh } = useHostData()
   const [itemType, setItemType] = useState('BLANKET')
   const [quantity, setQuantity] = useState('')
   const [note, setNote] = useState('')
   const [formError, setFormError] = useState(null)
+  const [quantityError, setQuantityError] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [selectedLocationId, setSelectedLocationId] = useState('')
+  const [statusFilter, setStatusFilter] = useState('ALL')
 
+  const isAdmin = hasRole(['admins'])
+  const canChooseLocation = isAdmin && !locationId
   const collectionPoints = useMemo(
     () => (data?.locations ?? []).filter((location) => location.type === 'COLLECTION_POINT'),
     [data?.locations],
   )
-  const assignedPoint = collectionPoints.find((point) => point.locationId === locationId)
+  const selectedPoint = collectionPoints.find((point) => point.locationId === selectedLocationId)
+  const activeLocationId = canChooseLocation
+    ? selectedPoint?.locationId ?? collectionPoints[0]?.locationId ?? ''
+    : locationId
+  const assignedPoint = collectionPoints.find((point) => point.locationId === activeLocationId)
   const pointBundles = useMemo(
     () => (data?.bundles ?? [])
-      .filter((bundle) => bundle.collectionPointId === locationId)
+      .filter((bundle) => bundle.collectionPointId === activeLocationId)
       .sort((left, right) => (right.updatedAt ?? right.createdAt ?? 0) - (left.updatedAt ?? left.createdAt ?? 0)),
-    [data?.bundles, locationId],
+    [data?.bundles, activeLocationId],
+  )
+  const filteredBundles = statusFilter === 'ALL'
+    ? pointBundles
+    : pointBundles.filter((bundle) => bundle.status === statusFilter)
+  const bundleCounts = Object.fromEntries(
+    bundleFilters.map(({ status }) => [
+      status,
+      status === 'ALL' ? pointBundles.length : pointBundles.filter((bundle) => bundle.status === status).length,
+    ]),
   )
 
   async function submitBundle(event) {
     event.preventDefault()
     setFormError(null)
+    setQuantityError(null)
     const parsedQuantity = Number(quantity)
 
-    if (!locationId || !assignedPoint) {
+    if (!activeLocationId || !assignedPoint) {
       setFormError('This account has no assigned collection point. Ask an administrator to set custom:locationId.')
       return
     }
@@ -55,7 +82,7 @@ export default function HostPage() {
       return
     }
     if (!Number.isSafeInteger(parsedQuantity) || parsedQuantity <= 0) {
-      setFormError('Quantity must be a positive whole number.')
+      setQuantityError('Quantity must be a positive whole number.')
       return
     }
     if (note.length > 500) {
@@ -65,16 +92,18 @@ export default function HostPage() {
 
     setSaving(true)
     try {
-      await createBundle({
+      const bundle = await createBundle({
         collectionPointId: assignedPoint.locationId,
         itemType,
         quantity: parsedQuantity,
         note: note.trim(),
       })
+      setItemType('BLANKET')
       setQuantity('')
       setNote('')
+      setFormError(null)
       await refresh()
-      onToast({ tone: 'success', message: `${parsedQuantity} ${itemType.toLowerCase()}${parsedQuantity === 1 ? '' : 's'} added at ${assignedPoint.name}.` })
+      onToast({ tone: 'success', message: `Bundle added: ${bundle.bundleId}` })
     } catch (saveError) {
       setFormError(hostErrorMessage(saveError))
     } finally {
@@ -106,7 +135,7 @@ export default function HostPage() {
           {assignedPoint && <span className="assigned-location">{assignedPoint.name}</span>}
         </div>
 
-        {!locationId && (
+        {!canChooseLocation && !locationId && (
           <p className="form-message form-message--error" role="alert">
             This account has no assigned collection point. Ask an administrator to set custom:locationId.
           </p>
@@ -115,12 +144,25 @@ export default function HostPage() {
         <form className="desk-form" onSubmit={submitBundle} noValidate>
           <label>
             Collection point
-            <select value={assignedPoint?.locationId ?? ''} disabled required>
-              {assignedPoint
+            <select
+              value={activeLocationId ?? ''}
+              disabled={!canChooseLocation || collectionPoints.length === 0}
+              onChange={(event) => setSelectedLocationId(event.target.value)}
+              required
+            >
+              {canChooseLocation ? (
+                collectionPoints.length
+                  ? collectionPoints.map((point) => (
+                      <option key={point.locationId} value={point.locationId}>{point.name} · {point.area}</option>
+                    ))
+                  : <option value="">{data ? 'No collection points available' : 'Loading collection points…'}</option>
+              ) : assignedPoint
                 ? <option value={assignedPoint.locationId}>{assignedPoint.name} · {assignedPoint.area}</option>
                 : <option value="">No assigned collection point</option>}
             </select>
-            <span className="field-hint">Assigned from your account; it can’t be changed here.</span>
+            <span className="field-hint">
+              {canChooseLocation ? 'Choose where this bundle is being collected.' : 'Assigned from your account; it can’t be changed here.'}
+            </span>
           </label>
 
           <div className="desk-form__row">
@@ -139,12 +181,20 @@ export default function HostPage() {
                 step="1"
                 inputMode="numeric"
                 required
+                aria-invalid={Boolean(quantityError)}
+                aria-describedby={quantityError ? 'bundle-quantity-error' : undefined}
                 value={quantity}
-                onChange={(event) => setQuantity(event.target.value)}
+                onChange={(event) => {
+                  setQuantity(event.target.value)
+                  setQuantityError(null)
+                }}
                 placeholder="e.g. 10"
               />
             </label>
           </div>
+          {quantityError && (
+            <p className="form-message form-message--error" id="bundle-quantity-error" role="alert">{quantityError}</p>
+          )}
 
           <label>
             Note <span className="field-hint">(optional, up to 500 characters)</span>
@@ -174,10 +224,31 @@ export default function HostPage() {
           {assignedPoint && (
             <div className="desk-section__actions">
               <span className="desk-section__subheading">{pointBundles.length} total</span>
-              <Link className="button button--secondary" to="/host/labels">Print all labels</Link>
+              <Link
+                className="button button--secondary"
+                to={`/host/labels?locationId=${encodeURIComponent(activeLocationId)}`}
+              >
+                Print all labels
+              </Link>
             </div>
           )}
         </div>
+
+        {assignedPoint && (
+          <div className="bundle-filter-tabs" role="group" aria-label="Filter bundles by status">
+            {bundleFilters.map(({ status, label }) => (
+              <button
+                key={status}
+                className="bundle-filter-tab"
+                type="button"
+                aria-pressed={statusFilter === status}
+                onClick={() => setStatusFilter(status)}
+              >
+                {label} <span>{bundleCounts[status]}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         {loading && !data ? (
           <div className="desk-card"><Skeleton lines={6} label="Loading collection point bundles" /></div>
@@ -193,12 +264,20 @@ export default function HostPage() {
           <EmptyState title="No bundles at this point yet">
             Add the first bundle above. Volunteers will see it as soon as it is saved.
           </EmptyState>
+        ) : !filteredBundles.length ? (
+          <EmptyState
+            title={`No ${bundleFilters.find((filter) => filter.status === statusFilter)?.label.toLowerCase()} bundles`}
+            action={<button className="button button--secondary" type="button" onClick={() => setStatusFilter('ALL')}>Show all bundles</button>}
+          >
+            Choose another status filter to see this collection point’s inventory.
+          </EmptyState>
         ) : (
           <div className="table-scroll">
             <table className="data-table">
               <thead>
                 <tr>
                   <th scope="col">Bundle</th>
+                  <th scope="col">Bundle ID</th>
                   <th scope="col">Quantity</th>
                   <th scope="col">Status</th>
                   <th scope="col">Claimed by</th>
@@ -207,19 +286,20 @@ export default function HostPage() {
                 </tr>
               </thead>
               <tbody>
-                {pointBundles.map((bundle) => {
+                {filteredBundles.map((bundle) => {
                   const updatedAt = bundle.updatedAt ?? bundle.createdAt
                   return (
                     <tr key={bundle.bundleId}>
                       <th scope="row">{bundle.itemType.toLowerCase()}</th>
+                      <td><code>{bundle.bundleId}</code></td>
                       <td>{bundle.quantity}</td>
                       <td><StatusChip status={bundle.status} /></td>
-                      <td>{bundle.claimedBy || '—'}</td>
-                      <td>{relativeTime(updatedAt)}</td>
+                      <td>{getClaimedByLabel(bundle)}</td>
+                      <td>{formatBundleUpdated(updatedAt)}</td>
                       <td>
                         <Link
                           className="button button--quiet"
-                          to={`/host/labels?bundleId=${encodeURIComponent(bundle.bundleId)}`}
+                          to={`/host/labels?locationId=${encodeURIComponent(activeLocationId)}&bundleId=${encodeURIComponent(bundle.bundleId)}`}
                           aria-label={`Print label for bundle ${bundle.bundleId}`}
                         >
                           Print label

@@ -309,8 +309,16 @@ async function listFeed() {
   return result.Items ?? []
 }
 
+async function listAllDeliveries(event) {
+  requireRole(event, 'admins')
+  const deliveries = await scanAll('deliveries')
+  return deliveries.sort((left, right) => (right.createdAt ?? 0) - (left.createdAt ?? 0))
+}
+
 async function listMyDeliveries(event) {
   const claims = getClaims(event)
+  if (hasRole(claims, 'admins')) return scanAll('deliveries')
+
   const items = await queryAll({
     TableName: tableName('deliveries'),
     IndexName: 'byVolunteer',
@@ -330,6 +338,7 @@ const routes = {
   'POST /requests': { handler: createRequest },
   'GET /matches': { handler: getMatches },
   'POST /deliveries': { handler: createDelivery, statusCode: 201 },
+  'GET /deliveries': { handler: listAllDeliveries },
   'POST /checkin': { handler: deliveryActions.checkin },
   'GET /feed': { handler: listFeed },
   'GET /deliveries/mine': { handler: listMyDeliveries },
@@ -340,7 +349,7 @@ const allowedMethods = {
   '/bundles': ['GET', 'POST'],
   '/requests': ['GET', 'POST'],
   '/matches': ['GET'],
-  '/deliveries': ['POST'],
+  '/deliveries': ['GET', 'POST'],
   '/checkin': ['POST'],
   '/feed': ['GET'],
   '/deliveries/mine': ['GET'],

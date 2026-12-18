@@ -81,6 +81,7 @@ const liveApi = {
   updateRequest: (requestId, input) => request(`/requests/${encodeURIComponent(requestId)}`, { method: 'PATCH', body: input }),
   getMatches: () => request('/matches'),
   createDelivery: (input) => request('/deliveries', { method: 'POST', body: input }),
+  getDeliveries: () => request('/deliveries/mine'),
   checkinBundle: (bundleId) => request('/checkin', { method: 'POST', body: { bundleId } }),
   getMyDeliveries: () => request('/deliveries/mine'),
   pickupDelivery: (deliveryId) => request(`/deliveries/${encodeURIComponent(deliveryId)}/pickup`, { method: 'POST' }),
@@ -100,6 +101,7 @@ export const createRequest = (...args) => api.createRequest(...args)
 export const updateRequest = (...args) => api.updateRequest(...args)
 export const getMatches = (...args) => api.getMatches(...args)
 export const createDelivery = (...args) => api.createDelivery(...args)
+export const getDeliveries = (...args) => api.getDeliveries(...args)
 export const checkinBundle = (...args) => api.checkinBundle(...args)
 export const getMyDeliveries = (...args) => api.getMyDeliveries(...args)
 export const pickupDelivery = (...args) => api.pickupDelivery(...args)

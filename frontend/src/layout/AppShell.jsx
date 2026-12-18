@@ -27,11 +27,16 @@ const initials = {
   Shelter: 'SH',
   Matches: 'MA',
   'My Runs': 'RUN',
+  'Network deliveries': 'RUN',
   Activity: 'AC',
 }
 
 function Navigation({ roles }) {
-  const items = navigation.filter((item) => item.roles.some((role) => roles.includes(role)))
+  const items = navigation
+    .filter((item) => item.roles.some((role) => roles.includes(role)))
+    .map((item) => item.to === '/deliveries' && roles.includes('admins')
+      ? { ...item, label: 'Network deliveries' }
+      : item)
 
   return (
     <nav className="app-navigation" aria-label="Main navigation">

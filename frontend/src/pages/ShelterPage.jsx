@@ -36,20 +36,31 @@ function getReserved(request) {
 }
 
 export default function ShelterPage() {
-  const { locationId, onToast } = useOutletContext()
+  const { locationId, hasRole, onToast } = useOutletContext()
   const { data, error, loading, refresh } = useShelterData()
   const [createForm, setCreateForm] = useState(initialForm)
   const [editingRequest, setEditingRequest] = useState(null)
   const [editForm, setEditForm] = useState(initialForm)
   const [formError, setFormError] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [selectedShelterId, setSelectedShelterId] = useState('')
 
-  const shelter = data?.locations.find((location) => location.locationId === locationId && location.type === 'SHELTER')
+  const isAdmin = hasRole(['admins'])
+  const canChooseShelter = isAdmin && !locationId
+  const shelters = useMemo(
+    () => (data?.locations ?? []).filter((location) => location.type === 'SHELTER'),
+    [data?.locations],
+  )
+  const selectedShelter = shelters.find((item) => item.locationId === selectedShelterId)
+  const activeShelterId = canChooseShelter
+    ? selectedShelter?.locationId ?? shelters[0]?.locationId ?? ''
+    : locationId
+  const shelter = shelters.find((location) => location.locationId === activeShelterId)
   const requests = useMemo(
     () => (data?.requests ?? [])
-      .filter((request) => request.shelterId === locationId)
+      .filter((request) => request.shelterId === activeShelterId)
       .sort((left, right) => (right.updatedAt ?? right.createdAt ?? 0) - (left.updatedAt ?? left.createdAt ?? 0)),
-    [data?.requests, locationId],
+    [data?.requests, activeShelterId],
   )
   const incoming = requests
     .map((request) => ({ request, reserved: getReserved(request) }))
@@ -75,7 +86,9 @@ export default function ShelterPage() {
     event.preventDefault()
     setFormError(null)
     if (!shelter) {
-      setFormError('This account has no assigned shelter. Ask an administrator to set custom:locationId.')
+      setFormError(canChooseShelter
+        ? 'Choose a shelter before posting a request.'
+        : 'This account has no assigned shelter. Ask an administrator to set custom:locationId.')
       return
     }
     const validationError = validateForm(createForm)
@@ -188,7 +201,7 @@ export default function ShelterPage() {
         </div>
       )}
 
-      {!locationId && (
+      {!canChooseShelter && !locationId && (
         <p className="form-message form-message--error" role="alert">
           This account has no assigned shelter. Ask an administrator to set custom:locationId.
         </p>
@@ -200,8 +213,35 @@ export default function ShelterPage() {
             <p className="eyebrow">Tell the network</p>
             <h2 id="new-request-title">Create a request</h2>
           </div>
+          {shelter && <span className="assigned-location">{shelter.name}</span>}
         </div>
         <form className="desk-form" onSubmit={submitNewRequest} noValidate>
+          <label>
+            Shelter
+            <select
+              value={activeShelterId}
+              disabled={!canChooseShelter || shelters.length === 0}
+              onChange={(event) => {
+                setSelectedShelterId(event.target.value)
+                setEditingRequest(null)
+                setFormError(null)
+              }}
+              required
+            >
+              {canChooseShelter ? (
+                shelters.length
+                  ? shelters.map((item) => (
+                      <option key={item.locationId} value={item.locationId}>{item.name} · {item.area}</option>
+                    ))
+                  : <option value="">{data ? 'No shelters available' : 'Loading shelters…'}</option>
+              ) : shelter
+                ? <option value={shelter.locationId}>{shelter.name} · {shelter.area}</option>
+                : <option value="">No assigned shelter</option>}
+            </select>
+            <span className="field-hint">
+              {canChooseShelter ? 'Choose which shelter this request belongs to.' : 'Assigned from your account; it can’t be changed here.'}
+            </span>
+          </label>
           <div className="desk-form__row">
             <label>
               Item type

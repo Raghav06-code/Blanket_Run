@@ -116,6 +116,64 @@
   gap: 0.85rem;
 }
 
+.desk-section__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+
+.bundle-filter-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.bundle-filter-tab {
+  display: inline-flex;
+  min-height: 2.45rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  color: var(--text-primary);
+  background: var(--surface);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.bundle-filter-tab[aria-pressed="true"] {
+  border-color: var(--color-blue-strong);
+  color: var(--button-primary-text);
+  background: var(--color-blue-strong);
+}
+
+.bundle-filter-tab span {
+  display: inline-grid;
+  min-width: 1.3rem;
+  min-height: 1.3rem;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--text-primary);
+  background: var(--surface-muted);
+  font-size: 0.68rem;
+}
+
+.bundle-filter-tab[aria-pressed="true"] span {
+  color: var(--color-blue-strong);
+  background: var(--surface);
+}
+
+.data-table code {
+  color: var(--text-primary);
+  font-size: 0.76rem;
+}
+
 .location-list {
   display: grid;
   gap: 0.8rem;
@@ -397,6 +455,14 @@
 @media (max-width: 420px) {
   .desk-form__row {
     gap: 0.5rem;
+  }
+
+  .desk-section__heading {
+    flex-direction: column;
+  }
+
+  .desk-section__actions {
+    justify-content: flex-start;
   }
 
   .desk-form input,

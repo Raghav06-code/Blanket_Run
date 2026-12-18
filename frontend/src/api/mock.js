@@ -304,6 +304,10 @@ export const mockApi = {
     return clone(deliveries.filter((delivery) => delivery.volunteerId === mockUserId))
   },
 
+  async getDeliveries() {
+    return clone(deliveries)
+  },
+
   async checkinBundle(bundleId) {
     if (typeof bundleId !== 'string' || bundleId.trim().length === 0) {
       throw new ApiError(400, 'bundleId is required.', 'BUNDLE_ID_REQUIRED')

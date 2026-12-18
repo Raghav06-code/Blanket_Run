@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
-import { Link, useOutletContext } from 'react-router-dom'
+import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import {
   ApiError,
   cancelDelivery,
   deliverDelivery,
+  getDeliveries,
   getBundles,
   getLocations,
   getMyDeliveries,
@@ -26,10 +27,10 @@ import './my-runs.css'
 const activeStatuses = new Set(['CLAIMED', 'PICKED_UP'])
 const stepStatuses = ['CLAIMED', 'PICKED_UP', 'DELIVERED']
 
-function useRunsData() {
+function useRunsData(isAdmin) {
   return usePolling(async () => {
     const [deliveries, bundles, requests, locations] = await Promise.all([
-      getMyDeliveries(),
+      isAdmin ? getDeliveries() : getMyDeliveries(),
       getBundles(),
       getRequests(),
       getLocations(),
@@ -141,6 +142,7 @@ function RunCard({
   onOpenRedirect,
   onReturn,
   workingAction,
+  readOnly = false,
 }) {
   const needsReview = run.needsReview && activeStatuses.has(run.status)
   const canRelease = run.status === 'CLAIMED'
@@ -166,20 +168,24 @@ function RunCard({
             </div>
           </div>
           <p className="review-banner__reason">{run.reviewReason || 'The shelter changed this request after you claimed it.'}</p>
-          <div className="review-banner__actions">
-            <button type="button" className="button review-banner__redirect" disabled={working} onClick={onOpenRedirect}>
-              Redirect
-            </button>
-            <button
-              type="button"
-              className="button review-banner__return"
-              disabled={working}
-              aria-busy={workingAction === 'return'}
-              onClick={onReturn}
-            >
-              {workingAction === 'return' ? 'Returning…' : 'Return bundle'}
-            </button>
-          </div>
+          {readOnly ? (
+            <p className="review-banner__reason">The delivery owner must complete the review action.</p>
+          ) : (
+            <div className="review-banner__actions">
+              <button type="button" className="button review-banner__redirect" disabled={working} onClick={onOpenRedirect}>
+                Redirect
+              </button>
+              <button
+                type="button"
+                className="button review-banner__return"
+                disabled={working}
+                aria-busy={workingAction === 'return'}
+                onClick={onReturn}
+              >
+                {workingAction === 'return' ? 'Returning…' : 'Return bundle'}
+              </button>
+            </div>
+          )}
         </section>
       )}
 
@@ -213,7 +219,7 @@ function RunCard({
         <p className="run-card__request-note"><strong>Shelter note</strong>{request.note}</p>
       )}
 
-      {(canPickup || (!needsReview && (canDeliver || canRelease))) && (
+      {!readOnly && (canPickup || (!needsReview && (canDeliver || canRelease))) && (
         <div className="run-card__actions">
           {canPickup && (
             <>
@@ -248,8 +254,11 @@ function RunCard({
 }
 
 export default function MyRunsPage() {
-  const { data, error, loading, refresh } = useRunsData()
-  const { onToast } = useOutletContext()
+  const { hasRole, onToast } = useOutletContext()
+  const isAdmin = hasRole(['admins'])
+  const { data, error, loading, refresh } = useRunsData(isAdmin)
+  const [searchParams] = useSearchParams()
+  const reviewOnly = isAdmin && searchParams.get('review') === 'flagged'
   const [workingDelivery, setWorkingDelivery] = useState(null)
   const [redirectRun, setRedirectRun] = useState(null)
   const [inlineError, setInlineError] = useState(null)
@@ -274,6 +283,9 @@ export default function MyRunsPage() {
         }
       })
   }, [data])
+  const visibleRuns = reviewOnly
+    ? runs.filter(({ delivery }) => delivery.needsReview)
+    : runs
 
   const redirectOptions = useMemo(() => {
     if (!redirectRun || !data) return []
@@ -335,9 +347,18 @@ export default function MyRunsPage() {
   return (
     <section className="page my-runs-page">
       <div className="page__heading">
-        <p className="eyebrow">Your handoffs</p>
-        <h1>My Runs</h1>
-        <p className="page__intro">Track each pickup, delivery, and any shelter updates that need your attention.</p>
+        <p className="eyebrow">{isAdmin ? 'Network oversight' : 'Your handoffs'}</p>
+        <h1>{isAdmin ? reviewOnly ? 'Flagged deliveries' : 'Network deliveries' : 'My Runs'}</h1>
+        <p className="page__intro">
+          {isAdmin
+            ? reviewOnly
+              ? 'Review deliveries flagged after a shelter changed its request.'
+              : 'Monitor delivery progress across the network. Admin actions are read-only.'
+            : 'Track each pickup, delivery, and any shelter updates that need your attention.'}
+        </p>
+        {isAdmin && reviewOnly && (
+          <Link className="button button--quiet" to="/deliveries">View all network deliveries</Link>
+        )}
       </div>
 
       {(error || inlineError) && (
@@ -364,13 +385,20 @@ export default function MyRunsPage() {
         >
           {error.message}
         </EmptyState>
-      ) : !runs.length ? (
-        <EmptyState title="No runs yet">
-          Claim a well-matched bundle and it will appear here with its pickup and delivery steps.
+      ) : !visibleRuns.length ? (
+        <EmptyState title={isAdmin
+          ? reviewOnly ? 'No flagged deliveries to review' : 'No deliveries yet'
+          : 'No runs yet'}
+        >
+          {isAdmin
+            ? reviewOnly
+              ? 'Deliveries requiring review will appear here.'
+              : 'Deliveries will appear here as volunteers claim bundles.'
+            : 'Claim a well-matched bundle and it will appear here with its pickup and delivery steps.'}
         </EmptyState>
       ) : (
         <div className="runs-list">
-          {runs.map(({ delivery, bundle, request, pickupPoint, destination }) => (
+          {visibleRuns.map(({ delivery, bundle, request, pickupPoint, destination }) => (
             <RunCard
               key={delivery.deliveryId}
               run={delivery}
@@ -383,6 +411,7 @@ export default function MyRunsPage() {
               onAction={(action) => void runAction(delivery, action)}
               onOpenRedirect={() => openRedirect({ delivery, bundle, request, pickupPoint, destination })}
               onReturn={() => void runAction(delivery, 'return')}
+              readOnly={isAdmin}
             />
           ))}
         </div>

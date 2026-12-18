@@ -17,13 +17,14 @@ errors use `{"message":"..."}`.
 | `PATCH /requests/{id}` | Version-checks request changes or cancellation while preserving open stock. | Owning `shelters` user or `admins` |
 | `GET /matches` | Ranks compatible available bundles and open requests by urgency, proximity, and quantity fit. | `volunteers` or `admins` |
 | `POST /deliveries` | Claims a bundle atomically, reserves request quantity, and writes a feed event. Claims expire after two hours. | `volunteers` or `admins` |
+| `GET /deliveries` | Lists all deliveries for the admin dashboard. | `admins` only |
 | `POST /deliveries/{id}/pickup` | Marks the delivery and bundle picked up atomically. | Owning volunteer |
 | `POST /checkin` | QR check-in by bundle ID; verifies the caller's active claim and atomically marks delivery and bundle picked up. | `volunteers` or `admins` |
 | `POST /deliveries/{id}/deliver` | Marks delivery and bundle delivered, updates delivered quantity, and fulfills a completed request. | Owning volunteer |
 | `POST /deliveries/{id}/cancel` | Releases an active delivery, bundle, and request quantity atomically. | Owning volunteer |
 | `POST /deliveries/{id}/redirect` | Moves an active reservation to a different open request atomically. | Owning volunteer |
 | `GET /feed` | Lists the latest 100 global feed events. | Any authenticated user |
-| `GET /deliveries/mine` | Lists deliveries for the caller's Cognito `sub` via `byVolunteer`. | Any authenticated user |
+| `GET /deliveries/mine` | Lists deliveries for the caller's Cognito `sub` via `byVolunteer`; admins receive all deliveries. | Any authenticated user |
 
 The list responses are JSON arrays. Create responses return the created record
 with HTTP 201. `GET /bundles` supports `AVAILABLE`, `CLAIMED`, `PICKED_UP`, and

@@ -9,6 +9,7 @@ import UrgencyBadge from '../components/UrgencyBadge.jsx'
 import usePolling from '../hooks/usePolling.js'
 import { getFriendlyClaimError } from './claimErrors.js'
 import { formatDistance, rankMatches } from './matchRanking.js'
+import './pickups-needs.css'
 
 const showMockControls = import.meta.env.DEV && isMockMode
 
@@ -55,11 +56,14 @@ function MatchCard({ match, index, highlighted, submitting, simulating, armed, o
         <span className="match-card__quantity">
           {bundle.quantity} {bundle.itemType.toLowerCase()}{bundle.quantity === 1 ? '' : 's'}
         </span>
-        <span aria-label="Travel distance">{formatDistance(match.distanceKm)} apart</span>
+        <span className="match-card__distance" aria-label="Travel distance">{formatDistance(match.distanceKm)} apart</span>
         <StatusChip status={bundle.status} />
       </div>
 
-      <p className="match-card__why"><strong>Why this match</strong>{match.why}</p>
+      <p className="match-card__why">
+        <strong>Why this match:</strong>
+        <span>{match.why}</span>
+      </p>
 
       <div className="match-card__actions">
         <button

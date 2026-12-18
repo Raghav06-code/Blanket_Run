@@ -19,9 +19,26 @@ const requestStatuses = ['OPEN', 'FULFILLED', 'CANCELLED']
 const itemTypes = ['BLANKET', 'JACKET']
 const urgencyLevels = [1, 2, 3]
 const feedLimit = 100
+const checkinErrorCodes = {
+  400: 'INVALID_REQUEST',
+  401: 'AUTHENTICATION_REQUIRED',
+  403: 'FORBIDDEN',
+  404: 'NOT_FOUND',
+  409: 'STATE_CHANGED',
+}
 
 function invalid(message) {
   throw new HttpError(400, message)
+}
+
+function checkinErrorResponse(error) {
+  if (!(error instanceof HttpError)) {
+    return jsonResponse(500, { code: 'INTERNAL_ERROR', message: 'Internal server error.' })
+  }
+  return jsonResponse(error.statusCode, {
+    code: error.code ?? checkinErrorCodes[error.statusCode] ?? 'REQUEST_FAILED',
+    message: error.message,
+  })
 }
 
 function requireString(value, field) {
@@ -313,6 +330,7 @@ const routes = {
   'POST /requests': { handler: createRequest },
   'GET /matches': { handler: getMatches },
   'POST /deliveries': { handler: createDelivery, statusCode: 201 },
+  'POST /checkin': { handler: deliveryActions.checkin },
   'GET /feed': { handler: listFeed },
   'GET /deliveries/mine': { handler: listMyDeliveries },
 }
@@ -323,6 +341,7 @@ const allowedMethods = {
   '/requests': ['GET', 'POST'],
   '/matches': ['GET'],
   '/deliveries': ['POST'],
+  '/checkin': ['POST'],
   '/feed': ['GET'],
   '/deliveries/mine': ['GET'],
 }
@@ -332,12 +351,16 @@ export async function handler(event) {
   if (method === 'OPTIONS') return { statusCode: 200, body: '' }
 
   const path = event?.rawPath ?? event?.requestContext?.http?.path
+  const isCheckinPath = path === '/checkin'
 
   try {
-    requireAuthenticated(event)
+    if (!isCheckinPath) requireAuthenticated(event)
 
     if (typeof method !== 'string' || typeof path !== 'string') {
       throw new HttpError(400, 'Invalid API Gateway HTTP API event.')
+    }
+    if (isCheckinPath && method !== 'POST') {
+      return jsonResponse(405, { code: 'METHOD_NOT_ALLOWED', message: 'Method not allowed.' }, { allow: 'POST' })
     }
 
     const route = routes[`${method} ${path}`] ?? dynamicRoute(method, path)
@@ -355,7 +378,9 @@ export async function handler(event) {
 
     return jsonResponse(404, { message: 'Route not found.' })
   } catch (error) {
-    if (error instanceof HttpError) return errorResponse(error)
+    if (error instanceof HttpError) {
+      return isCheckinPath ? checkinErrorResponse(error) : errorResponse(error)
+    }
 
     console.error(JSON.stringify({
       level: 'ERROR',
@@ -366,6 +391,7 @@ export async function handler(event) {
       errorName: error instanceof Error ? error.name : 'UnknownError',
       errorMessage: error instanceof Error ? error.message : String(error),
     }))
+    if (isCheckinPath) return checkinErrorResponse(error)
     return errorResponse(error)
   }
 }

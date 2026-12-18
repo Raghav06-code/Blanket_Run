@@ -62,7 +62,11 @@ export async function request(path, { method = 'GET', body } = {}) {
       ?? (response.status === 403
         ? 'Your account does not have permission to do that. Check that you are signed in with the right role.'
         : `Request failed (${response.status}).`)
-    throw new ApiError(response.status, message)
+    throw new ApiError(
+      response.status,
+      message,
+      typeof data?.code === 'string' ? data.code : undefined,
+    )
   }
 
   return data
@@ -77,6 +81,7 @@ const liveApi = {
   updateRequest: (requestId, input) => request(`/requests/${encodeURIComponent(requestId)}`, { method: 'PATCH', body: input }),
   getMatches: () => request('/matches'),
   createDelivery: (input) => request('/deliveries', { method: 'POST', body: input }),
+  checkinBundle: (bundleId) => request('/checkin', { method: 'POST', body: { bundleId } }),
   getMyDeliveries: () => request('/deliveries/mine'),
   pickupDelivery: (deliveryId) => request(`/deliveries/${encodeURIComponent(deliveryId)}/pickup`, { method: 'POST' }),
   deliverDelivery: (deliveryId) => request(`/deliveries/${encodeURIComponent(deliveryId)}/deliver`, { method: 'POST' }),
@@ -95,6 +100,7 @@ export const createRequest = (...args) => api.createRequest(...args)
 export const updateRequest = (...args) => api.updateRequest(...args)
 export const getMatches = (...args) => api.getMatches(...args)
 export const createDelivery = (...args) => api.createDelivery(...args)
+export const checkinBundle = (...args) => api.checkinBundle(...args)
 export const getMyDeliveries = (...args) => api.getMyDeliveries(...args)
 export const pickupDelivery = (...args) => api.pickupDelivery(...args)
 export const deliverDelivery = (...args) => api.deliverDelivery(...args)

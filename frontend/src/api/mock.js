@@ -304,6 +304,65 @@ export const mockApi = {
     return clone(deliveries.filter((delivery) => delivery.volunteerId === mockUserId))
   },
 
+  async checkinBundle(bundleId) {
+    if (typeof bundleId !== 'string' || bundleId.trim().length === 0) {
+      throw new ApiError(400, 'bundleId is required.', 'BUNDLE_ID_REQUIRED')
+    }
+
+    const delivery = deliveries.find((item) => (
+      item.volunteerId === mockUserId
+      && item.bundleId === bundleId
+      && activeDeliveryStatuses.has(item.status)
+    ))
+    if (!delivery) {
+      throw new ApiError(404, 'You have not claimed this bundle.', 'NO_ACTIVE_CLAIM')
+    }
+    if (delivery.status === 'PICKED_UP') {
+      return {
+        deliveryId: delivery.deliveryId,
+        status: 'PICKED_UP',
+        alreadyCheckedIn: true,
+      }
+    }
+    if (delivery.needsReview) {
+      throw new ApiError(
+        409,
+        'The shelter changed this request. Review the run before picking up.',
+        'NEEDS_REVIEW',
+      )
+    }
+    if (delivery.claimExpiresAt < Date.now()) {
+      throw new ApiError(409, 'This claim has expired.', 'CLAIM_EXPIRED')
+    }
+
+    const bundle = bundles.find((item) => item.bundleId === bundleId)
+    if (!bundle || bundle.status !== 'CLAIMED' || bundle.claimedBy !== mockUserId) {
+      throw new ApiError(409, 'This pickup just changed. Refresh and try again.', 'STATE_CHANGED')
+    }
+
+    const timestamp = Date.now()
+    const emailPrefix = mockIdentity.username.split('@')[0]
+    delivery.status = 'PICKED_UP'
+    delivery.updatedAt = timestamp
+    delivery.pickedUpAt = timestamp
+    delivery.checkedInVia = 'QR'
+    bundle.status = 'PICKED_UP'
+    bundle.updatedAt = timestamp
+    bundle.version += 1
+    recordEvent(
+      'DELIVERY_PICKED_UP',
+      `${emailPrefix} checked in bundle ${bundleId} by QR`,
+      emailPrefix,
+    )
+    return {
+      deliveryId: delivery.deliveryId,
+      status: 'PICKED_UP',
+      alreadyCheckedIn: false,
+      pickedUpAt: timestamp,
+      checkedInVia: 'QR',
+    }
+  },
+
   async pickupDelivery(deliveryId) {
     return updateRequestDeliveryStatus(deliveryId, 'PICKED_UP')
   },

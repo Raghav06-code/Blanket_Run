@@ -133,6 +133,16 @@ development-only handoff simulations.
 From `frontend/`, run `npm run build` for a production build, `npm run lint`
 for linting, or `npm test` for the mock handoff and stock-invariant checks.
 
+## QR check-in
+
+Collection-point hosts can print an individual bundle label or print all
+labels from the Host desk. Labels include an 8 × 6 cm QR code with a
+same-origin `/checkin?b=<bundleId>` link and the readable bundle details.
+Volunteers can scan the label from a CLAIMED run in My Runs, confirm the
+pickup, or enter the printed bundle ID if camera access is unavailable.
+Camera scanning requires HTTPS in production; `localhost` works for
+development. QR codes contain only the app URL and bundle ID, never secrets.
+
 ## Amplify Hosting
 
 The root `amplify.yml` builds the Vite app from `frontend/` and publishes

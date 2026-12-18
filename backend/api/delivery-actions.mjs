@@ -1,8 +1,13 @@
-import { GetCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
+import {
+  GetCommand,
+  QueryCommand,
+  TransactWriteCommand,
+  UpdateCommand,
+} from '@aws-sdk/lib-dynamodb'
 import { requireRole } from './auth.mjs'
 import { db, tableName } from './db.mjs'
 import { createFeedEvent, writeFeedEvent } from './feed-event.mjs'
-import { HttpError, parseJsonBody } from './http.mjs'
+import { HttpError, jsonResponse, parseJsonBody } from './http.mjs'
 
 const activeStatuses = ['CLAIMED', 'PICKED_UP']
 
@@ -33,12 +38,63 @@ function throwTransactionConflict(error, messages) {
   throw error
 }
 
-async function transact(client, items, messages) {
+async function transact(client, items, messages, onTransactionCanceled) {
   try {
     await client.send(new TransactWriteCommand({ TransactItems: items }))
   } catch (error) {
+    if (error?.name === 'TransactionCanceledException' && onTransactionCanceled) {
+      throw onTransactionCanceled()
+    }
     throwTransactionConflict(error, messages)
   }
+}
+
+async function findActiveClaim(client, volunteerId, bundleId) {
+  let lastEvaluatedKey
+  do {
+    const result = await client.send(new QueryCommand({
+      TableName: tableName('deliveries'),
+      IndexName: 'byVolunteer',
+      KeyConditionExpression: '#volunteerId = :volunteerId',
+      FilterExpression: 'bundleId = :bundleId AND #s IN (:claimed, :pickedUp)',
+      ExpressionAttributeNames: {
+        '#volunteerId': 'volunteerId',
+        '#s': 'status',
+      },
+      ExpressionAttributeValues: {
+        ':volunteerId': volunteerId,
+        ':bundleId': bundleId,
+        ':claimed': 'CLAIMED',
+        ':pickedUp': 'PICKED_UP',
+      },
+      ScanIndexForward: false,
+      ...(lastEvaluatedKey ? { ExclusiveStartKey: lastEvaluatedKey } : {}),
+    }))
+    const delivery = result.Items?.[0]
+    if (delivery) return delivery
+    lastEvaluatedKey = result.LastEvaluatedKey
+  } while (lastEvaluatedKey)
+  return undefined
+}
+
+function createCheckinError(statusCode, code, message) {
+  const error = new HttpError(statusCode, message)
+  error.code = code
+  return error
+}
+
+function checkinErrorResponse(error) {
+  const defaultCodes = {
+    400: 'INVALID_REQUEST',
+    401: 'AUTHENTICATION_REQUIRED',
+    403: 'FORBIDDEN',
+    404: 'NOT_FOUND',
+    409: 'STATE_CHANGED',
+  }
+  return jsonResponse(error.statusCode, {
+    code: error.code ?? defaultCodes[error.statusCode] ?? 'REQUEST_FAILED',
+    message: error.message,
+  })
 }
 
 export function createDeliveryActionHandlers({
@@ -56,38 +112,58 @@ export function createDeliveryActionHandlers({
     return { claims, delivery }
   }
 
-  async function pickup(event, pathId) {
-    const deliveryId = validId(pathId, 'Delivery ID')
-    const { claims, delivery } = await getOwnedDelivery(event, deliveryId)
+  async function performPickup(claims, delivery, { viaQr = false, timestamp = now() } = {}) {
     if (delivery.status !== 'CLAIMED') {
-      throw new HttpError(409, 'Only a claimed delivery can be picked up.')
+      throw viaQr
+        ? createCheckinError(409, 'STATE_CHANGED', 'This pickup just changed. Refresh and try again.')
+        : new HttpError(409, 'Only a claimed delivery can be picked up.')
     }
     if (delivery.needsReview) {
-      throw new HttpError(409, 'Review this delivery before continuing.')
+      throw viaQr
+        ? createCheckinError(
+          409,
+          'NEEDS_REVIEW',
+          'The shelter changed this request. Review the run before picking up.',
+        )
+        : new HttpError(409, 'Review this delivery before continuing.')
+    }
+    if (viaQr && typeof delivery.claimExpiresAt === 'number' && delivery.claimExpiresAt < timestamp) {
+      throw createCheckinError(409, 'CLAIM_EXPIRED', 'This claim has expired.')
     }
 
     const bundle = await getItem(client, 'bundles', { bundleId: delivery.bundleId })
-    if (!bundle) throw new HttpError(404, 'Bundle not found.')
+    if (!bundle) {
+      throw viaQr
+        ? createCheckinError(404, 'BUNDLE_NOT_FOUND', 'Bundle not found.')
+        : new HttpError(404, 'Bundle not found.')
+    }
     if (bundle.status !== 'CLAIMED' || bundle.claimedBy !== claims.sub) {
-      throw new HttpError(409, 'This bundle is no longer assigned to you.')
+      throw viaQr
+        ? createCheckinError(409, 'STATE_CHANGED', 'This pickup just changed. Refresh and try again.')
+        : new HttpError(409, 'This bundle is no longer assigned to you.')
     }
 
-    const timestamp = now()
+    const deliveryUpdate = viaQr
+      ? 'SET #status = :nextStatus, updatedAt = :updatedAt, pickedUpAt = :pickedUpAt, checkedInVia = :checkedInVia'
+      : 'SET #status = :nextStatus, updatedAt = :updatedAt'
+    const deliveryValues = {
+      ':nextStatus': 'PICKED_UP',
+      ':expectedStatus': 'CLAIMED',
+      ':volunteerId': claims.sub,
+      ':needsReview': false,
+      ':updatedAt': timestamp,
+      ...(viaQr ? { ':pickedUpAt': timestamp, ':checkedInVia': 'QR' } : {}),
+    }
+
     await transact(client, [
       {
         Update: {
           TableName: tableName('deliveries'),
-          Key: { deliveryId },
-          UpdateExpression: 'SET #status = :nextStatus, updatedAt = :updatedAt',
+          Key: { deliveryId: delivery.deliveryId },
+          UpdateExpression: deliveryUpdate,
           ConditionExpression: '#status = :expectedStatus AND volunteerId = :volunteerId AND needsReview = :needsReview',
           ExpressionAttributeNames: { '#status': 'status' },
-          ExpressionAttributeValues: {
-            ':nextStatus': 'PICKED_UP',
-            ':expectedStatus': 'CLAIMED',
-            ':volunteerId': claims.sub,
-            ':needsReview': false,
-            ':updatedAt': timestamp,
-          },
+          ExpressionAttributeValues: deliveryValues,
         },
       },
       {
@@ -109,15 +185,85 @@ export function createDeliveryActionHandlers({
     ], [
       'This delivery changed before pickup.',
       'This bundle is no longer assigned to you.',
-    ])
+    ], viaQr
+      ? () => createCheckinError(
+        409,
+        'STATE_CHANGED',
+        'This pickup just changed. Refresh and try again.',
+      )
+      : undefined)
 
-    const updatedDelivery = { ...delivery, status: 'PICKED_UP', updatedAt: timestamp }
-    await feedWriter(createFeedEvent(
-      'DELIVERY_PICKED_UP',
-      `A volunteer picked up ${delivery.qty} ${bundle.itemType.toLowerCase()}${delivery.qty === 1 ? '' : 's'}.`,
-      'Volunteer',
-    ))
+    const updatedDelivery = {
+      ...delivery,
+      status: 'PICKED_UP',
+      updatedAt: timestamp,
+      ...(viaQr ? { pickedUpAt: timestamp, checkedInVia: 'QR' } : {}),
+    }
+    if (viaQr) {
+      const emailPrefix = typeof claims.email === 'string'
+        ? claims.email.split('@')[0] || claims.sub
+        : claims.sub
+      await feedWriter(createFeedEvent(
+        'DELIVERY_PICKED_UP',
+        `${emailPrefix} checked in bundle ${delivery.bundleId} by QR`,
+        emailPrefix,
+      ))
+    } else {
+      await feedWriter(createFeedEvent(
+        'DELIVERY_PICKED_UP',
+        `A volunteer picked up ${delivery.qty} ${bundle.itemType.toLowerCase()}${delivery.qty === 1 ? '' : 's'}.`,
+        'Volunteer',
+      ))
+    }
     return updatedDelivery
+  }
+
+  async function pickup(event, pathId) {
+    const deliveryId = validId(pathId, 'Delivery ID')
+    const { claims, delivery } = await getOwnedDelivery(event, deliveryId)
+    return performPickup(claims, delivery)
+  }
+
+  async function checkin(event) {
+    try {
+      const claims = requireRole(event, ['volunteers', 'admins'])
+      if (typeof event.body !== 'string' || event.body.length === 0) {
+        throw createCheckinError(400, 'BUNDLE_ID_REQUIRED', 'bundleId is required.')
+      }
+
+      const input = parseJsonBody(event)
+      if (typeof input.bundleId !== 'string' || input.bundleId.trim().length === 0) {
+        throw createCheckinError(400, 'BUNDLE_ID_REQUIRED', 'bundleId is required.')
+      }
+      const bundleId = input.bundleId.trim()
+      const indexedDelivery = await findActiveClaim(client, claims.sub, bundleId)
+      if (!indexedDelivery) {
+        throw createCheckinError(404, 'NO_ACTIVE_CLAIM', 'You have not claimed this bundle.')
+      }
+      const delivery = await getItem(client, 'deliveries', { deliveryId: indexedDelivery.deliveryId })
+      if (!delivery || delivery.volunteerId !== claims.sub || delivery.bundleId !== bundleId
+        || !activeStatuses.includes(delivery.status)) {
+        throw createCheckinError(404, 'NO_ACTIVE_CLAIM', 'You have not claimed this bundle.')
+      }
+      if (delivery.status === 'PICKED_UP') {
+        return jsonResponse(200, {
+          deliveryId: delivery.deliveryId,
+          status: 'PICKED_UP',
+          alreadyCheckedIn: true,
+        })
+      }
+      const updatedDelivery = await performPickup(claims, delivery, { viaQr: true })
+      return jsonResponse(200, {
+        deliveryId: updatedDelivery.deliveryId,
+        status: 'PICKED_UP',
+        alreadyCheckedIn: false,
+        pickedUpAt: updatedDelivery.pickedUpAt,
+        checkedInVia: updatedDelivery.checkedInVia,
+      })
+    } catch (error) {
+      if (!(error instanceof HttpError)) throw error
+      return checkinErrorResponse(error)
+    }
   }
 
   async function deliver(event, pathId) {
@@ -445,7 +591,7 @@ export function createDeliveryActionHandlers({
     return updatedDelivery
   }
 
-  return { pickup, deliver, cancel, redirect }
+  return { pickup, checkin, deliver, cancel, redirect }
 }
 
 export const deliveryActions = createDeliveryActionHandlers()

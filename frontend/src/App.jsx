@@ -12,6 +12,8 @@ const Authenticator = lazy(() => import('@aws-amplify/ui-react').then(({ Authent
 const OverviewPage = lazy(() => import('./pages/OverviewPage.jsx'))
 const ActivityPage = lazy(() => import('./pages/ActivityPage.jsx'))
 const HostPage = lazy(() => import('./pages/HostPage.jsx'))
+const HostLabelsPage = lazy(() => import('./pages/HostLabelsPage.jsx'))
+const CheckinPage = lazy(() => import('./pages/CheckinPage.jsx'))
 const ShelterPage = lazy(() => import('./pages/ShelterPage.jsx'))
 const MyRunsPage = lazy(() => import('./pages/MyRunsPage.jsx'))
 const NeedsPage = lazy(() => import('./pages/NeedsPage.jsx'))
@@ -54,12 +56,14 @@ function AppRoutes({ user, signOut, onAuthenticated }) {
             <Route element={<RequireRole roles={['hosts', 'admins']} />}>
               <Route path="locations" element={<LocationsPage />} />
               <Route path="host" element={<HostPage />} />
+              <Route path="host/labels" element={<HostLabelsPage />} />
             </Route>
             <Route element={<RequireRole roles={['shelters', 'admins']} />}>
               <Route path="shelter" element={<ShelterPage />} />
             </Route>
             <Route element={<RequireRole roles={['volunteers', 'admins']} />}>
               <Route path="matches" element={<MatchesPage />} />
+              <Route path="checkin" element={<CheckinPage />} />
             </Route>
             <Route element={<RequireRole roles={['volunteers', 'shelters', 'admins']} />}>
               <Route path="deliveries" element={<MyRunsPage />} />

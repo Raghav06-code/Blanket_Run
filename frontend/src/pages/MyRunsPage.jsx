@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
 import {
   ApiError,
   cancelDelivery,
@@ -213,19 +213,26 @@ function RunCard({
         <p className="run-card__request-note"><strong>Shelter note</strong>{request.note}</p>
       )}
 
-      {!needsReview && (canPickup || canDeliver || canRelease) && (
+      {(canPickup || (!needsReview && (canDeliver || canRelease))) && (
         <div className="run-card__actions">
           {canPickup && (
-            <button className="button button--primary" type="button" disabled={working} aria-busy={workingAction === 'pickup'} onClick={() => onAction('pickup')}>
-              {workingAction === 'pickup' ? 'Confirming pickup…' : 'Mark picked up'}
-            </button>
+            <>
+              <Link className="button button--secondary" to={`/checkin?b=${encodeURIComponent(run.bundleId)}`}>
+                Scan to pick up
+              </Link>
+              {!needsReview && (
+                <button className="button button--primary" type="button" disabled={working} aria-busy={workingAction === 'pickup'} onClick={() => onAction('pickup')}>
+                  {workingAction === 'pickup' ? 'Confirming pickup…' : 'Mark picked up'}
+                </button>
+              )}
+            </>
           )}
-          {canDeliver && (
+          {!needsReview && canDeliver && (
             <button className="button button--primary" type="button" disabled={working} aria-busy={workingAction === 'deliver'} onClick={() => onAction('deliver')}>
               {workingAction === 'deliver' ? 'Confirming delivery…' : 'Mark delivered'}
             </button>
           )}
-          {canRelease && (
+          {!needsReview && canRelease && (
             <button className="button button--secondary" type="button" disabled={working} aria-busy={workingAction === 'return'} onClick={onReturn}>
               {workingAction === 'return' ? 'Releasing…' : 'Release'}
             </button>

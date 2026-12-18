@@ -256,7 +256,7 @@
 
 .run-card__actions {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: 0.65rem;
 }
 
@@ -387,7 +387,4 @@
     padding: 0.85rem;
   }
 
-  .run-card__actions {
-    grid-template-columns: 1fr;
-  }
 }

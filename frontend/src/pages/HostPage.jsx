@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
 import { ApiError, createBundle, getBundles, getLocations } from '../api/client.js'
 import EmptyState from '../components/EmptyState.jsx'
 import Skeleton from '../components/Skeleton.jsx'
@@ -171,7 +171,12 @@ export default function HostPage() {
             <p className="eyebrow">At this collection point</p>
             <h2 id="point-bundles-title">Bundles</h2>
           </div>
-          {assignedPoint && <span className="desk-section__subheading">{pointBundles.length} total</span>}
+          {assignedPoint && (
+            <div className="desk-section__actions">
+              <span className="desk-section__subheading">{pointBundles.length} total</span>
+              <Link className="button button--secondary" to="/host/labels">Print all labels</Link>
+            </div>
+          )}
         </div>
 
         {loading && !data ? (
@@ -198,6 +203,7 @@ export default function HostPage() {
                   <th scope="col">Status</th>
                   <th scope="col">Claimed by</th>
                   <th scope="col">Updated</th>
+                  <th scope="col">Label</th>
                 </tr>
               </thead>
               <tbody>
@@ -210,6 +216,15 @@ export default function HostPage() {
                       <td><StatusChip status={bundle.status} /></td>
                       <td>{bundle.claimedBy || '—'}</td>
                       <td>{relativeTime(updatedAt)}</td>
+                      <td>
+                        <Link
+                          className="button button--quiet"
+                          to={`/host/labels?bundleId=${encodeURIComponent(bundle.bundleId)}`}
+                          aria-label={`Print label for bundle ${bundle.bundleId}`}
+                        >
+                          Print label
+                        </Link>
+                      </td>
                     </tr>
                   )
                 })}

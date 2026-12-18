@@ -18,6 +18,7 @@ errors use `{"message":"..."}`.
 | `GET /matches` | Ranks compatible available bundles and open requests by urgency, proximity, and quantity fit. | `volunteers` or `admins` |
 | `POST /deliveries` | Claims a bundle atomically, reserves request quantity, and writes a feed event. Claims expire after two hours. | `volunteers` or `admins` |
 | `POST /deliveries/{id}/pickup` | Marks the delivery and bundle picked up atomically. | Owning volunteer |
+| `POST /checkin` | QR check-in by bundle ID; verifies the caller's active claim and atomically marks delivery and bundle picked up. | `volunteers` or `admins` |
 | `POST /deliveries/{id}/deliver` | Marks delivery and bundle delivered, updates delivered quantity, and fulfills a completed request. | Owning volunteer |
 | `POST /deliveries/{id}/cancel` | Releases an active delivery, bundle, and request quantity atomically. | Owning volunteer |
 | `POST /deliveries/{id}/redirect` | Moves an active reservation to a different open request atomically. | Owning volunteer |
@@ -68,6 +69,9 @@ values in the deployment. The index resources are included because a query
 against a GSI is authorized against its index ARN. The transaction writes are
 authorized through `PutItem` and `ConditionCheckItem`; there is no separate
 `dynamodb:TransactWriteItems` IAM action.
+QR check-in reuses the existing `Query` permission for the `byVolunteer` GSI,
+`UpdateItem` permissions for deliveries and bundles, and `PutItem` permission
+for feed events; it requires no new IAM actions.
 
 ```json
 {
@@ -233,6 +237,15 @@ Mark a delivery picked up:
 ```bash
 curl --fail-with-body -X POST "$API_URL/deliveries/delivery-123/pickup" \
   -H "Authorization: Bearer $ID_TOKEN"
+```
+
+Check in a claimed bundle by QR:
+
+```bash
+curl --fail-with-body -X POST "$API_URL/checkin" \
+  -H "Authorization: Bearer $ID_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"bundleId":"bundle-123"}'
 ```
 
 Mark a delivery complete:

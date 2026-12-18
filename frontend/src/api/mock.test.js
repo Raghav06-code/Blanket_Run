@@ -7,6 +7,14 @@ test('mock seed demonstrates both handoff races and preserves request stock', as
   const locations = await mockApi.getLocations()
   const bundles = await mockApi.getBundles()
   const requests = await mockApi.getRequests()
+  const checkinRequestStock = requests.map(({ requestId, qtyOpen, qtyDelivered }) => ({ requestId, qtyOpen, qtyDelivered }))
+  const repeatedCheckin = await mockApi.checkinBundle('bundle-enroute-08')
+  assert.equal(repeatedCheckin.status, 'PICKED_UP')
+  assert.equal(repeatedCheckin.alreadyCheckedIn, true)
+  assert.deepEqual(
+    (await mockApi.getRequests()).map(({ requestId, qtyOpen, qtyDelivered }) => ({ requestId, qtyOpen, qtyDelivered })),
+    checkinRequestStock,
+  )
 
   assert.equal(locations.filter((location) => location.type === 'COLLECTION_POINT').length, 4)
   assert.equal(locations.filter((location) => location.type === 'SHELTER').length, 4)
@@ -29,9 +37,37 @@ test('mock seed demonstrates both handoff races and preserves request stock', as
   assert.equal(requests.filter((request) => request.qtyNeeded === 10).length, 2)
   assert.equal((await mockApi.getMatches()).filter((match) => match.bundle.bundleId === 'bundle-tight-10').length, 2)
 
+  const pickupTestDelivery = await mockApi.createDelivery({
+    bundleId: 'bundle-blanket-04',
+    requestId: 'request-enroute-west',
+  })
+  const stockBeforePickup = (await mockApi.getRequests())
+    .find((request) => request.requestId === 'request-enroute-west')
+  const pickupResult = await mockApi.checkinBundle('bundle-blanket-04')
+  assert.equal(pickupResult.status, 'PICKED_UP')
+  assert.equal(pickupResult.alreadyCheckedIn, false)
+  const checkedInDelivery = (await mockApi.getMyDeliveries())
+    .find((delivery) => delivery.deliveryId === pickupTestDelivery.deliveryId)
+  assert.equal(checkedInDelivery.checkedInVia, 'QR')
+  assert.ok(Number.isFinite(checkedInDelivery.pickedUpAt))
+  const stockAfterPickup = (await mockApi.getRequests())
+    .find((request) => request.requestId === 'request-enroute-west')
+  assert.equal(stockAfterPickup.qtyOpen, stockBeforePickup.qtyOpen)
+  assert.equal(stockAfterPickup.qtyDelivered, stockBeforePickup.qtyDelivered)
+  await mockApi.cancelDelivery(pickupTestDelivery.deliveryId)
+
+  const reviewTestDelivery = await mockApi.createDelivery({
+    bundleId: 'bundle-blanket-04',
+    requestId: 'request-enroute-west',
+  })
   const change = await mockApi.simulateShelterChange()
-  assert.equal(change.deliveries.length, 1)
-  assert.equal(change.deliveries[0].needsReview, true)
+  assert.equal(change.deliveries.length, 2)
+  assert.equal(change.deliveries.every((delivery) => delivery.needsReview), true)
+  await assert.rejects(
+    mockApi.checkinBundle('bundle-blanket-04'),
+    (error) => error instanceof ApiError && error.code === 'NEEDS_REVIEW',
+  )
+  await mockApi.cancelDelivery(reviewTestDelivery.deliveryId)
 
   const redirected = await mockApi.redirectDelivery('delivery-enroute-demo', { newRequestId: 'request-tight-east' })
   assert.equal(redirected.status, 'PICKED_UP')

@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
-    "test": "node --test src/api/mock.test.js src/pages/match-ranking.test.js src/pages/claimErrors.test.js src/utils/redirectOptions.test.js src/utils/checkin.test.js",
+    "test": "node --test src/api/mock.test.js src/pages/match-ranking.test.js src/pages/claimErrors.test.js src/utils/redirectOptions.test.js src/utils/checkin.test.js src/utils/hostDisplay.test.js",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -1,11 +1,11 @@
 # Blanket Run — Project Submission
 
-**Problem.** During winter, blankets and jackets remain scattered at collection points while shelters run short. Volunteers coordinate through chat, so bundles can be claimed twice and shelter needs can change while a delivery is en route.
+**Problem.** Winter blankets and jackets move through collection points, shelters, and volunteers via chat. Double claims and mid-route need changes disrupt delivery.
 
-**What we built.** Blanket Run is a live ledger with role-based views for collection-point inventory, shelter requests, and claimed pickups. Volunteers see ranked matches and can claim, pick up, deliver, or redirect a run.
+**What we built.** Blanket Run is a React/Vite ledger: hosts list bundles, shelters post needs, and volunteers claim, pick up, deliver, or redirect.
 
-**Where AWS fits.** Amplify Hosting serves the React app; Cognito handles sign-in and roles; API Gateway validates tokens and invokes Lambda. DynamoDB stores ledger state, and a three-item transaction prevents double claims. DynamoDB Streams trigger Lambda and SNS notifications when a shelter changes a request. EventBridge releases expired claims.
+**Where AWS fits.** Amplify hosts React/Vite; Cognito handles group/JWT auth; API Gateway authorizes requests. Lambda runs the API and stream/expiry workers. DynamoDB stores five tables, protects claims with transactions, and Streams flag changed deliveries. EventBridge expires claims every five minutes; SNS emails review alerts. CloudWatch/IAM support operations.
 
-**Proof.** A 20-way concurrent claim test returns exactly one success, while the stock audit reports zero violations.
+**Proof.** Twenty simultaneous claims yield exactly one HTTP 201 and nineteen 409s; the stock audit reports zero violations before and after. A mid-route change sets `needsReview`, triggers an SNS email, and lets the volunteer redirect.
 
-**AI tools used.** GitHub Copilot in VS Code assisted with coding and documentation. The team handled product design, testing, and verification.
+**AI tools used.** GitHub Copilot in VS Code assisted with coding, debugging, and documentation; the team handled architecture, design, testing, and review.

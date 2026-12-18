@@ -21,7 +21,7 @@ request after a volunteer is already en route.
 
 ## Architecture
 
-See the system diagram at [docs/architecture.png](./docs/architecture.png).
+![Blanket Run AWS architecture](docs/architecture.png)
 
 ```text
 React/Vite SPA on Amplify Hosting
@@ -42,28 +42,33 @@ EventBridge schedule (rate(5 minutes))
 | Service | Purpose |
 | --- | --- |
 | AWS Amplify Hosting | Hosts the React/Vite single-page app and builds it from the `frontend/` monorepo app root. |
-| Amazon Cognito | Authenticates users and supplies group claims for volunteer, host, shelter, and admin roles. |
-| Amazon API Gateway | Exposes the HTTP API, validates JWTs with a Cognito authorizer, and handles browser CORS. |
-| AWS Lambda | Runs the Node.js API (`br-api`), the DynamoDB Streams request-change worker, and the scheduled claim-expiry worker. |
-| Amazon DynamoDB | Stores the live ledger; conditional writes and transactions protect stock, and Streams trigger request-change handling. |
-| Amazon EventBridge | Invokes `br-expire-claims` on a five-minute schedule to release expired claims. |
-| Amazon SNS | Sends email notifications when an active delivery needs review after a request changes. |
-| Amazon CloudWatch | Collects Lambda logs and operational metrics for debugging and monitoring. |
-| AWS IAM | Grants each Lambda only the table, stream, topic, and logging permissions it needs. |
+| Amazon Cognito | Authenticates users and supplies the `volunteers`, `hosts`, `shelters`, and `admins` groups plus `custom:locationId`. |
+| Amazon API Gateway | Exposes an HTTP API with a JWT authorizer using the Cognito issuer and app-client audience; CORS allows localhost and the Amplify app, with an unauthenticated `OPTIONS` route for preflight. |
+| AWS Lambda | Runs `br-api` (Node.js routing, atomic claims, delivery actions, and QR check-in), `br-on-request-change` (stream worker), and `br-expire-claims` (scheduled worker). |
+| Amazon DynamoDB | Stores five on-demand tables; GSIs support ledger views, conditional transactions protect stock, and the requests stream triggers change handling. |
+| Amazon EventBridge | The `br-expire-claims-5min` rule runs at `rate(5 minutes)` to release expired claims. |
+| Amazon SNS | The `br-alerts` topic publishes email alerts when an active delivery needs review. |
+| Amazon CloudWatch | Collects Lambda logs for monitoring and troubleshooting. |
+| AWS IAM | The least-privilege `br-lambda-role` grants the Lambda functions only their required data, stream, SNS, and logging actions. |
 
 ## Data model and stock invariant
 
 The ledger uses five DynamoDB tables:
 
-- `br-locations` — collection points and shelters, including their map
-  coordinates and contact details.
-- `br-bundles` — blanket or jacket bundles, their quantity, collection point,
-  claim status, and claim expiry.
-- `br-requests` — shelter needs, including open, reserved, and delivered
-  quantities, urgency, status, and version.
-- `br-deliveries` — the volunteer, bundle, request, quantity, and delivery
-  status for each claim.
-- `br-events` — the shared activity feed.
+- `br-locations` — partition key `locationId`; collection-point or shelter
+  type, name, area, coordinates, and contact.
+- `br-bundles` — partition key `bundleId`; collection point, item type,
+  quantity, status, claimant, expiry, and version. GSI `byPoint` uses
+  `collectionPointId` / `createdAt`; `byStatus` uses `status` / `createdAt`.
+- `br-requests` — partition key `requestId`; shelter, item type, needed/open/
+  delivered quantities, urgency, status, and version. GSI `byShelter` uses
+  `shelterId` / `updatedAt`; `byStatus` uses `status` / `createdAt`.
+  DynamoDB Streams use `NEW_AND_OLD_IMAGES`.
+- `br-deliveries` — partition key `deliveryId`; bundle, request, volunteer,
+  quantity, status, review details, and claim expiry. GSI `byVolunteer` uses
+  `volunteerId` / `createdAt`; `byRequest` uses `requestId` / `createdAt`.
+- `br-events` — partition key `feed` (the constant `GLOBAL`) and sort key
+  `ts`; stores activity type, message, and actor.
 
 For every open request, the stock invariant is:
 
@@ -73,35 +78,40 @@ qtyNeeded = qtyOpen + activeDeliveries + qtyDelivered
 
 Here, active deliveries are deliveries with status `CLAIMED` or `PICKED_UP`.
 The invariant is checked by `scripts/audit.mjs`, which audits non-cancelled
-requests.
+requests and should report `0 violations`.
 
 ## How the two hard problems are solved
 
 ### Preventing double claims
 
 `POST /deliveries` uses DynamoDB `TransactWriteItems`. The transaction checks
-that the bundle is still available and its quantity has not changed, that the
-request is open with enough `qtyOpen`, and that its version still matches the
-version read by the API. Transaction conflicts are retried with bounded
-backoff. One volunteer receives `201 Created`; competing claims receive
-`409 Conflict`.
+that the bundle is still `AVAILABLE` and its quantity has not changed, and
+that the request is `OPEN`, has `qtyOpen >= qty`, and still has the expected
+version. Transaction conflicts are retried with bounded backoff. A verified
+20-way race returns exactly one `201 Created` and nineteen `409 Conflict`
+responses; `scripts/audit.mjs` reported zero violations before and after.
 
 ### Handling a request change mid-route
 
 Shelter updates use an expected `version` on `PATCH /requests/{id}` to reject
 stale edits. A `MODIFY` record from the `br-requests` DynamoDB Stream invokes
-`br-on-request-change`. For significant changes such as a cancellation, the
-worker marks active deliveries with `needsReview: true` and a `reviewReason`,
-writes a `DELIVERY_REVIEW_REQUIRED` event to the feed, and publishes an SNS
-email alert. The volunteer can review the delivery and redirect it to another
+`br-on-request-change`. The worker flags active deliveries with
+`needsReview: true` and a `reviewReason`, writes a
+`DELIVERY_REVIEW_REQUIRED` feed event, and publishes an SNS email alert. The
+volunteer sees a Needs review banner and can redirect the delivery to another
 open request.
+
+### Expiring abandoned claims
+
+The EventBridge rule `br-expire-claims-5min` invokes `br-expire-claims` every
+five minutes to release expired holds.
 
 ## Live app and demo accounts
 
 - **Live app:** [https://blanket-run-iym3os.amplify.app](https://blanket-run-iym3os.amplify.app)
-- **AWS Region:** `ap-south-1`
+- **AWS Region:** `ap-south-1` (Mumbai)
 - **Cognito User Pool ID:** `ap-south-1_N8YNG5m3g`
-- **Cognito App Client ID:** `4ns2p35pa96hidaisl2126dk76`
+- **Cognito App Client ID:** `4ns2p35pa96hidaisl2126dk76` (public client; no client secret)
 
 Demo sign-ins (shared demo password):
 
@@ -111,10 +121,7 @@ Demo sign-ins (shared demo password):
 | Volunteer 2 | `ravi@example.com` | `Winter@2026Demo` |
 | Admin | `admin@example.com` | `Winter@2026Demo` |
 | Shelter (Royapuram) | `shelter-royapuram@example.com` | `Winter@2026Demo` |
-| Host (Anna Nagar) | `host-anna-nagar@example.com` (if provisioned) | `Winter@2026Demo` |
-
-If the Anna Nagar host account is not provisioned, sign in as the admin to
-manage collection points.
+| Host (Anna Nagar) | `host-anna-nagar@example.com` | `Winter@2026Demo` |
 
 ## Run the frontend
 
@@ -135,13 +142,31 @@ for linting, or `npm test` for the mock handoff and stock-invariant checks.
 
 ## QR check-in
 
-Collection-point hosts can print an individual bundle label or print all
-labels from the Host desk. Labels include an 8 × 6 cm QR code with a
-same-origin `/checkin?b=<bundleId>` link and the readable bundle details.
-Volunteers can scan the label from a CLAIMED run in My Runs, confirm the
-pickup, or enter the printed bundle ID if camera access is unavailable.
-Camera scanning requires HTTPS in production; `localhost` works for
-development. QR codes contain only the app URL and bundle ID, never secrets.
+Collection-point hosts use **Print label** on a bundle or **Print all labels**
+from the Host desk. Printable labels include an 8 × 6 cm QR code
+encoding `https://blanket-run-iym3os.amplify.app/checkin?b=<bundleId>` and
+the bundle ID in readable text. QR codes contain only the bundle ID and app
+URL, never secrets.
+
+Volunteers use **Scan to pick up** in My Runs to open the in-app camera
+scanner, or enter the printed bundle ID manually if there is no camera or
+permission is denied. A phone's native camera can open the same
+`/checkin?b=<bundleId>` deep link directly. Camera scanning requires HTTPS;
+`localhost` works for development.
+
+`POST /checkin` is restricted to volunteers and admins. It returns
+`NO_ACTIVE_CLAIM` (404) for an unclaimed, missing, or another volunteer's
+bundle so those cases are indistinguishable. A repeated scan by the owning
+volunteer is idempotent and returns `alreadyCheckedIn: true`. Check-in is
+blocked with `NEEDS_REVIEW` or `CLAIM_EXPIRED` (409) when applicable; a
+concurrent state change returns `STATE_CHANGED` (409). A missing bundle ID
+returns `BUNDLE_ID_REQUIRED` (400). On success, the delivery gets `pickedUpAt`
+and `checkedInVia: "QR"`, and a feed event is written. Check-in does not
+modify `qtyOpen` or `qtyDelivered`.
+
+Stable error codes are `BUNDLE_ID_REQUIRED`, `NO_ACTIVE_CLAIM`,
+`NEEDS_REVIEW`, `CLAIM_EXPIRED`, and `STATE_CHANGED`. QR codes are not
+credentials: security depends on the signed-in volunteer owning the claim.
 
 ## Amplify Hosting
 
@@ -162,6 +187,13 @@ them. The API client sends the Cognito ID token as
 `Authorization: Bearer <token>`. A 401 signs out the local session and returns
 the user to the branded sign-in screen with a re-login notice; a 403 shows the
 backend permission message or a role-specific fallback.
+
+The HTTP API JWT authorizer uses issuer
+`https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_N8YNG5m3g` and
+audience `4ns2p35pa96hidaisl2126dk76`. Configure CORS for the localhost
+development origin and the Amplify app origin, allowing `GET`, `POST`,
+`PATCH`, `OPTIONS`, and the `Authorization` and `Content-Type` headers. The
+`OPTIONS` preflight route is unauthenticated.
 
 For React Router deep links, configure an Amplify Hosting rewrite with source
 `</^[^.]+$/>`, target `/index.html`, and status `200 (Rewrite)`. This is
@@ -239,15 +271,18 @@ repository root in PowerShell:
 ```powershell
 Copy-Item scripts/.env.example scripts/.env
 node scripts/seed.mjs
-node --env-file=scripts/.env scripts/audit.mjs
 node scripts/reset-demo.mjs
+node --env-file=scripts/.env scripts/audit.mjs
 node scripts/race-test.mjs
+node --env-file=scripts/.env scripts/audit.mjs
 node scripts/midroute-test.mjs
 ```
 
 `seed.mjs` loads `scripts/.env` directly and gives its values precedence over
 shell variables. `reset-demo.mjs` also loads that file directly; set
-`DEMO_RESET_CONFIRM=YES` in the file or in the shell environment.
+`DEMO_RESET_CONFIRM=YES` in the file or in the shell environment before
+running it. The audit script reads process environment variables, so the
+`--env-file` option supplies the configured table names and AWS region.
 
 `DEMO_LOCATIONS_JSON` must be a JSON array containing four real
 `COLLECTION_POINT` and four `SHELTER` entries, each with an `area`, `lat`, and
@@ -279,11 +314,13 @@ lengths only, never their values.
 
 The race test sends 20 parallel claims by default and succeeds only when
 exactly one returns HTTP 201 and the other 19 return HTTP 409. Set
-`RACE_CONCURRENCY` to override the request count. The current Lambda
-concurrency quota is 400. `audit.mjs` scans the configured request and
-delivery tables and checks the stock invariant for every non-cancelled
-request. The scripts use the AWS SDK default credential chain (or
-`AWS_PROFILE`) and do not print passwords or tokens.
+`RACE_CONCURRENCY` to override the request count. The current AWS Lambda
+concurrency quota is 400, and the 20-way race passes at that concurrency.
+Run the audit before and after the race; both should report `0 violations`.
+`audit.mjs` scans the configured request and delivery tables and checks the
+stock invariant for every non-cancelled request. The scripts use the AWS SDK
+default credential chain (or `AWS_PROFILE`) and do not print passwords or
+tokens.
 
 `midroute-test.mjs` verifies that cancelling a request after a volunteer claims
 it flags the delivery and adds a `DELIVERY_REVIEW_REQUIRED` feed event. It
@@ -307,12 +344,22 @@ ARNs.
 ## Limitations and next steps
 
 - The race test defaults to 20 simultaneous requests against the current
-  Lambda concurrency quota of 400; `RACE_CONCURRENCY` can adjust the batch.
+  Lambda concurrency quota of 400 and passes; `RACE_CONCURRENCY` can adjust
+  the batch.
+- SNS currently uses one confirmed demo email subscription. Production
+  notifications need verified email addresses and any required push,
+  WhatsApp, or SMS channels; SMS in India requires DLT compliance.
+- Hosts and shelters need an admin verification process before an admin
+  assigns their `custom:locationId`.
+- Maps use Leaflet and OpenStreetMap. Amazon Location Service for live traffic
+  and multi-stop routing is a possible next step.
+- The activity feed uses the constant `GLOBAL` partition key; shard by day or
+  region if the feed grows to larger scale.
+- Offline or low-signal caching and an SMS fallback are future work.
+- QR labels contain only a bundle ID; pickup authorization relies on the
+  signed-in volunteer owning the active claim.
 - Configure the Amplify SPA rewrite if deep links or route refreshes need to
   work; see [Amplify Hosting](#amplify-hosting).
-- Optional stretch work: Amazon Location Service for managed maps/geocoding,
-  and Amazon Bedrock for assistance with donation or delivery coordination.
-  Neither is required for the current app.
 
 ## AI tools used
 

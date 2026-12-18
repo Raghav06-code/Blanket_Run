@@ -68,7 +68,7 @@ function RunStepper({ status }) {
   const terminal = ['CANCELLED', 'EXPIRED'].includes(status)
 
   return (
-    <div className="run-stepper" aria-label={`Run status: ${status.replaceAll('_', ' ').toLowerCase()}`}>
+    <div className="run-stepper" role="group" aria-label={`Run progress: ${status.replaceAll('_', ' ').toLowerCase()}`}>
       <ol>
         {stepStatuses.map((step, index) => {
           const completed = status === 'DELIVERED' || (activeIndex >= 0 && index < activeIndex)
@@ -140,6 +140,7 @@ function RunCard({
   onAction,
   onOpenRedirect,
   onReturn,
+  workingAction,
 }) {
   const needsReview = run.needsReview && activeStatuses.has(run.status)
   const canRelease = run.status === 'CLAIMED'
@@ -151,7 +152,10 @@ function RunCard({
     : `${quantity === 1 ? 'item' : 'items'}`
 
   return (
-    <article className={`run-card${needsReview ? ' run-card--review' : ''}`}>
+    <article
+      className={`run-card${needsReview ? ' run-card--review' : ''}`}
+      aria-label={`Run ${run.deliveryId.slice(-8)}`}
+    >
       {needsReview && (
         <section className="review-banner" aria-labelledby={`review-${run.deliveryId}`}>
           <div className="review-banner__topline">
@@ -166,8 +170,14 @@ function RunCard({
             <button type="button" className="button review-banner__redirect" disabled={working} onClick={onOpenRedirect}>
               Redirect
             </button>
-            <button type="button" className="button review-banner__return" disabled={working} onClick={onReturn}>
-              {working ? 'Returning…' : 'Return bundle'}
+            <button
+              type="button"
+              className="button review-banner__return"
+              disabled={working}
+              aria-busy={workingAction === 'return'}
+              onClick={onReturn}
+            >
+              {workingAction === 'return' ? 'Returning…' : 'Return bundle'}
             </button>
           </div>
         </section>
@@ -178,7 +188,7 @@ function RunCard({
           <p className="run-card__eyebrow">Run · {run.deliveryId.slice(-8)}</p>
           <h2>{quantity} {itemName}</h2>
         </div>
-        {!needsReview && <StatusChip status={run.status} />}
+        <StatusChip status={run.status} />
       </div>
 
       <div className="run-route">
@@ -206,18 +216,18 @@ function RunCard({
       {!needsReview && (canPickup || canDeliver || canRelease) && (
         <div className="run-card__actions">
           {canPickup && (
-            <button className="button button--primary" type="button" disabled={working} onClick={() => onAction('pickup')}>
-              {working ? 'Updating…' : 'Mark picked up'}
+            <button className="button button--primary" type="button" disabled={working} aria-busy={workingAction === 'pickup'} onClick={() => onAction('pickup')}>
+              {workingAction === 'pickup' ? 'Confirming pickup…' : 'Mark picked up'}
             </button>
           )}
           {canDeliver && (
-            <button className="button button--primary" type="button" disabled={working} onClick={() => onAction('deliver')}>
-              {working ? 'Updating…' : 'Mark delivered'}
+            <button className="button button--primary" type="button" disabled={working} aria-busy={workingAction === 'deliver'} onClick={() => onAction('deliver')}>
+              {workingAction === 'deliver' ? 'Confirming delivery…' : 'Mark delivered'}
             </button>
           )}
           {canRelease && (
-            <button className="button button--secondary" type="button" disabled={working} onClick={onReturn}>
-              {working ? 'Releasing…' : 'Release'}
+            <button className="button button--secondary" type="button" disabled={working} aria-busy={workingAction === 'return'} onClick={onReturn}>
+              {workingAction === 'return' ? 'Releasing…' : 'Release'}
             </button>
           )}
         </div>
@@ -233,7 +243,7 @@ function RunCard({
 export default function MyRunsPage() {
   const { data, error, loading, refresh } = useRunsData()
   const { onToast } = useOutletContext()
-  const [workingDeliveryId, setWorkingDeliveryId] = useState(null)
+  const [workingDelivery, setWorkingDelivery] = useState(null)
   const [redirectRun, setRedirectRun] = useState(null)
   const [inlineError, setInlineError] = useState(null)
 
@@ -271,7 +281,7 @@ export default function MyRunsPage() {
   }, [data, redirectRun])
 
   async function runAction(delivery, action, nextRequest, shelter) {
-    setWorkingDeliveryId(delivery.deliveryId)
+    setWorkingDelivery({ deliveryId: delivery.deliveryId, action })
     setInlineError(null)
     try {
       if (action === 'pickup') await pickupDelivery(delivery.deliveryId)
@@ -307,7 +317,7 @@ export default function MyRunsPage() {
       setInlineError(message)
       onToast({ tone: 'error', message })
     } finally {
-      setWorkingDeliveryId(null)
+      setWorkingDelivery(null)
     }
   }
 
@@ -361,7 +371,8 @@ export default function MyRunsPage() {
               request={request}
               pickupPoint={pickupPoint}
               destination={destination}
-              working={workingDeliveryId !== null}
+              working={workingDelivery !== null}
+              workingAction={workingDelivery?.deliveryId === delivery.deliveryId ? workingDelivery.action : null}
               onAction={(action) => void runAction(delivery, action)}
               onOpenRedirect={() => openRedirect({ delivery, bundle, request, pickupPoint, destination })}
               onReturn={() => void runAction(delivery, 'return')}
@@ -383,7 +394,7 @@ export default function MyRunsPage() {
             </p>
             <RedirectOptions
               options={redirectOptions}
-              working={workingDeliveryId !== null}
+              working={workingDelivery !== null}
               onRedirect={(request, shelter) => void runAction(redirectRun.delivery, 'redirect', request, shelter)}
             />
           </div>

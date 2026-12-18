@@ -19,7 +19,7 @@ L.Icon.Default.mergeOptions({
   shadowUrl: markerShadow,
 })
 
-const initialMapCenter = [18.5204, 73.8567]
+const initialMapCenter = [13.0827, 80.2707]
 
 function usePickupData() {
   return usePolling(async () => {
@@ -117,7 +117,7 @@ function PickupMap({ locations, bundles, requests }) {
   const points = locations.filter((location) => Number.isFinite(location.lat) && Number.isFinite(location.lng))
 
   return (
-    <div className="pickup-map" aria-label="Map of collection points and shelters">
+    <div className="pickup-map" role="region" aria-label="Map of collection points and shelters">
       <MapContainer center={initialMapCenter} zoom={12} scrollWheelZoom={false}>
         <MapSizeUpdater />
         <FitMapToLocations locations={locations} />
@@ -146,7 +146,7 @@ function PickupMap({ locations, bundles, requests }) {
           )
         ))}
       </MapContainer>
-      <div className="map-legend" aria-label="Map marker key">
+      <div className="map-legend" role="group" aria-label="Map marker key">
         <span><i className="map-legend__point" aria-hidden="true" /> Collection point</span>
         <span><i className="map-legend__shelter" aria-hidden="true" /> Shelter</span>
       </div>

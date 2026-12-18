@@ -1,20 +1,22 @@
-import { Authenticator } from '@aws-amplify/ui-react'
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useOutletContext } from 'react-router-dom'
 import { SESSION_EXPIRED_EVENT } from './api/errors.js'
 import { authConfigurationError, isMockMode } from './auth/amplifyConfig.js'
 import { mockIdentity } from './api/mock.js'
 import AppShell from './layout/AppShell.jsx'
-import OverviewPage from './pages/OverviewPage.jsx'
-import ActivityPage from './pages/ActivityPage.jsx'
-import HostPage from './pages/HostPage.jsx'
-import ShelterPage from './pages/ShelterPage.jsx'
-import MyRunsPage from './pages/MyRunsPage.jsx'
-import NeedsPage from './pages/NeedsPage.jsx'
-import MatchesPage from './pages/MatchesPage.jsx'
-import PickupsPage from './pages/PickupsPage.jsx'
-import SectionPage from './pages/SectionPage.jsx'
+import Skeleton from './components/Skeleton.jsx'
 import './App.css'
+
+const LocationsPage = lazy(() => import('./pages/LocationsPage.jsx'))
+const Authenticator = lazy(() => import('@aws-amplify/ui-react').then(({ Authenticator: Component }) => ({ default: Component })))
+const OverviewPage = lazy(() => import('./pages/OverviewPage.jsx'))
+const ActivityPage = lazy(() => import('./pages/ActivityPage.jsx'))
+const HostPage = lazy(() => import('./pages/HostPage.jsx'))
+const ShelterPage = lazy(() => import('./pages/ShelterPage.jsx'))
+const MyRunsPage = lazy(() => import('./pages/MyRunsPage.jsx'))
+const NeedsPage = lazy(() => import('./pages/NeedsPage.jsx'))
+const MatchesPage = lazy(() => import('./pages/MatchesPage.jsx'))
+const PickupsPage = lazy(() => import('./pages/PickupsPage.jsx'))
 
 const AuthHeader = ({ sessionNotice }) => (
   <header className="auth-brand">
@@ -37,36 +39,38 @@ function AppRoutes({ user, signOut, onAuthenticated }) {
 
   return (
     <BrowserRouter>
-      <Routes>
-        <Route element={<AppShell user={user} signOut={signOut} />}>
-          <Route index element={<OverviewPage />} />
-          <Route element={<RequireRole roles={['volunteers', 'hosts', 'admins']} />}>
-            <Route path="pickups" element={<PickupsPage />} />
-            <Route path="bundles" element={<Navigate to="/pickups" replace />} />
+      <Suspense fallback={<main className="app-loading"><Skeleton lines={4} label="Loading page" /></main>}>
+        <Routes>
+          <Route element={<AppShell user={user} signOut={signOut} />}>
+            <Route index element={<OverviewPage />} />
+            <Route element={<RequireRole roles={['volunteers', 'hosts', 'admins']} />}>
+              <Route path="pickups" element={<PickupsPage />} />
+              <Route path="bundles" element={<Navigate to="/pickups" replace />} />
+            </Route>
+            <Route element={<RequireRole roles={['volunteers', 'shelters', 'hosts', 'admins']} />}>
+              <Route path="needs" element={<NeedsPage />} />
+              <Route path="requests" element={<Navigate to="/needs" replace />} />
+            </Route>
+            <Route element={<RequireRole roles={['hosts', 'admins']} />}>
+              <Route path="locations" element={<LocationsPage />} />
+              <Route path="host" element={<HostPage />} />
+            </Route>
+            <Route element={<RequireRole roles={['shelters', 'admins']} />}>
+              <Route path="shelter" element={<ShelterPage />} />
+            </Route>
+            <Route element={<RequireRole roles={['volunteers', 'admins']} />}>
+              <Route path="matches" element={<MatchesPage />} />
+            </Route>
+            <Route element={<RequireRole roles={['volunteers', 'shelters', 'admins']} />}>
+              <Route path="deliveries" element={<MyRunsPage />} />
+            </Route>
+            <Route element={<RequireRole roles={['volunteers', 'hosts', 'shelters', 'admins']} />}>
+              <Route path="feed" element={<ActivityPage />} />
+            </Route>
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
-          <Route element={<RequireRole roles={['volunteers', 'shelters', 'hosts', 'admins']} />}>
-            <Route path="needs" element={<NeedsPage />} />
-            <Route path="requests" element={<Navigate to="/needs" replace />} />
-          </Route>
-          <Route element={<RequireRole roles={['hosts', 'admins']} />}>
-            <Route path="locations" element={<SectionPage title="Locations" description="Collection points and shelters in the network." />} />
-            <Route path="host" element={<HostPage />} />
-          </Route>
-          <Route element={<RequireRole roles={['shelters', 'admins']} />}>
-            <Route path="shelter" element={<ShelterPage />} />
-          </Route>
-          <Route element={<RequireRole roles={['volunteers', 'admins']} />}>
-            <Route path="matches" element={<MatchesPage />} />
-          </Route>
-          <Route element={<RequireRole roles={['volunteers', 'shelters', 'admins']} />}>
-            <Route path="deliveries" element={<MyRunsPage />} />
-          </Route>
-          <Route element={<RequireRole roles={['volunteers', 'hosts', 'shelters', 'admins']} />}>
-            <Route path="feed" element={<ActivityPage />} />
-          </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Route>
-      </Routes>
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   )
 }
@@ -123,10 +127,12 @@ export default function App() {
   if (isMockMode) return <AppRoutes user={getMockUser()} />
 
   return (
-    <Authenticator components={{ Header: () => <AuthHeader sessionNotice={sessionNotice} /> }}>
-      {({ user, signOut }) => (
-        <AppRoutes user={user} signOut={signOut} onAuthenticated={clearSessionNotice} />
-      )}
-    </Authenticator>
+    <Suspense fallback={<main className="app-loading"><Skeleton lines={4} label="Loading sign-in" /></main>}>
+      <Authenticator components={{ Header: () => <AuthHeader sessionNotice={sessionNotice} /> }}>
+        {({ user, signOut }) => (
+          <AppRoutes user={user} signOut={signOut} onAuthenticated={clearSessionNotice} />
+        )}
+      </Authenticator>
+    </Suspense>
   )
 }

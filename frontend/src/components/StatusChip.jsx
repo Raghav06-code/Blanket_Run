@@ -14,5 +14,10 @@ export default function StatusChip({ status }) {
   const fallbackLabel = value.replaceAll('_', ' ').toLowerCase()
   const label = statusLabels.get(value) ?? (fallbackLabel || 'Unknown status')
   const statusClass = value.toLowerCase().replace(/[^a-z0-9]+/g, '-')
-  return <span className={`status-chip status-chip--${statusClass || 'unknown'}`}>{label}</span>
+  return (
+    <span className={`status-chip status-chip--${statusClass || 'unknown'}`}>
+      <span className="status-chip__mark" aria-hidden="true">●</span>
+      {label}
+    </span>
+  )
 }

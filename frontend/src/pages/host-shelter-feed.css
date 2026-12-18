@@ -116,6 +116,64 @@
   gap: 0.85rem;
 }
 
+.location-list {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.location-skeleton {
+  padding: 0 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.location-card {
+  display: grid;
+  gap: 0.4rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.location-card__heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.location-card__heading h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 1.05rem;
+  line-height: 1.35;
+}
+
+.location-card > p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+}
+
+.location-card > a {
+  justify-self: start;
+  color: var(--color-blue-strong);
+  font-size: 0.84rem;
+  font-weight: 650;
+}
+
+.location-type {
+  flex: 0 0 auto;
+  padding: 0.25rem 0.55rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  color: var(--text-primary);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
 .table-scroll {
   overflow-x: auto;
   border: 1px solid var(--border);
@@ -315,7 +373,11 @@
   font-weight: 700;
 }
 
-@media (min-width: 720px) {
+@media (min-width: 1080px) {
+  .location-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .shelter-request-list,
   .incoming-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));

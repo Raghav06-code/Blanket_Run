@@ -1,7 +1,120 @@
 # Blanket Run
 
-Blanket Run is a live ledger connecting collection points, shelters, and
-volunteers to coordinate winter essentials.
+Blanket Run is a winter donation-matching ledger connecting volunteers,
+collection-point hosts, and shelter coordinators so blankets and jackets get
+to people who need them.
+
+## Problem and users
+
+Winter donations are often difficult to coordinate across collection points,
+shelters, and volunteer drivers. Blanket Run gives each group a shared view of
+available bundles, open needs, and deliveries in progress:
+
+- **Volunteers** claim a bundle and deliver it to a shelter.
+- **Collection-point hosts** at schools, homes, and community hubs publish
+  bundles of blankets or jackets.
+- **Shelter coordinators** publish and update requests as needs change.
+
+The two key coordination problems are preventing two volunteers from claiming
+the same bundle at once, and handling a shelter changing or cancelling a
+request after a volunteer is already en route.
+
+## Architecture
+
+See the system diagram at [docs/architecture.png](./docs/architecture.png).
+
+```text
+React/Vite SPA on Amplify Hosting
+  -> API Gateway HTTP API (Cognito JWT authorizer)
+  -> Lambda: br-api
+  -> DynamoDB: br-locations, br-bundles, br-requests, br-deliveries, br-events
+
+DynamoDB Streams (br-requests, NEW_AND_OLD_IMAGES)
+  -> Lambda: br-on-request-change
+  -> SNS email alerts + DynamoDB feed events
+
+EventBridge schedule (rate(5 minutes))
+  -> Lambda: br-expire-claims
+```
+
+### AWS services
+
+| Service | Purpose |
+| --- | --- |
+| AWS Amplify Hosting | Hosts the React/Vite single-page app and builds it from the `frontend/` monorepo app root. |
+| Amazon Cognito | Authenticates users and supplies group claims for volunteer, host, shelter, and admin roles. |
+| Amazon API Gateway | Exposes the HTTP API, validates JWTs with a Cognito authorizer, and handles browser CORS. |
+| AWS Lambda | Runs the Node.js API (`br-api`), the DynamoDB Streams request-change worker, and the scheduled claim-expiry worker. |
+| Amazon DynamoDB | Stores the live ledger; conditional writes and transactions protect stock, and Streams trigger request-change handling. |
+| Amazon EventBridge | Invokes `br-expire-claims` on a five-minute schedule to release expired claims. |
+| Amazon SNS | Sends email notifications when an active delivery needs review after a request changes. |
+| Amazon CloudWatch | Collects Lambda logs and operational metrics for debugging and monitoring. |
+| AWS IAM | Grants each Lambda only the table, stream, topic, and logging permissions it needs. |
+
+## Data model and stock invariant
+
+The ledger uses five DynamoDB tables:
+
+- `br-locations` — collection points and shelters, including their map
+  coordinates and contact details.
+- `br-bundles` — blanket or jacket bundles, their quantity, collection point,
+  claim status, and claim expiry.
+- `br-requests` — shelter needs, including open, reserved, and delivered
+  quantities, urgency, status, and version.
+- `br-deliveries` — the volunteer, bundle, request, quantity, and delivery
+  status for each claim.
+- `br-events` — the shared activity feed.
+
+For every open request, the stock invariant is:
+
+```text
+qtyNeeded = qtyOpen + activeDeliveries + qtyDelivered
+```
+
+Here, active deliveries are deliveries with status `CLAIMED` or `PICKED_UP`.
+The invariant is checked by `scripts/audit.mjs`, which audits non-cancelled
+requests.
+
+## How the two hard problems are solved
+
+### Preventing double claims
+
+`POST /deliveries` uses DynamoDB `TransactWriteItems`. The transaction checks
+that the bundle is still available and its quantity has not changed, that the
+request is open with enough `qtyOpen`, and that its version still matches the
+version read by the API. Transaction conflicts are retried with bounded
+backoff. One volunteer receives `201 Created`; competing claims receive
+`409 Conflict`.
+
+### Handling a request change mid-route
+
+Shelter updates use an expected `version` on `PATCH /requests/{id}` to reject
+stale edits. A `MODIFY` record from the `br-requests` DynamoDB Stream invokes
+`br-on-request-change`. For significant changes such as a cancellation, the
+worker marks active deliveries with `needsReview: true` and a `reviewReason`,
+writes a `DELIVERY_REVIEW_REQUIRED` event to the feed, and publishes an SNS
+email alert. The volunteer can review the delivery and redirect it to another
+open request.
+
+## Live app and demo accounts
+
+- **Live app:** [https://blanket-run-iym3os.amplify.app](https://blanket-run-iym3os.amplify.app)
+- **AWS Region:** `ap-south-1`
+- **Cognito User Pool ID:** `ap-south-1_N8YNG5m3g`
+- **Cognito App Client ID:** `4ns2p35pa96hidaisl2126dk76`
+
+Demo sign-ins (shared demo password):
+
+| Role | Username | Password |
+| --- | --- | --- |
+| Volunteer 1 | `asha@example.com` | `Winter@2026Demo` |
+| Volunteer 2 | `ravi@example.com` | `Winter@2026Demo` |
+| Admin | `admin@example.com` | `Winter@2026Demo` |
+| Shelter (Royapuram) | `shelter-royapuram@example.com` | `Winter@2026Demo` |
+| Host (Anna Nagar) | `host-anna-nagar@example.com` (if provisioned) | `Winter@2026Demo` |
+
+If the Anna Nagar host account is not provisioned, sign in as the admin to
+manage collection points.
 
 ## Run the frontend
 
@@ -29,8 +142,8 @@ The root `amplify.yml` builds the Vite app from `frontend/` and publishes
 | Variable | Value |
 | --- | --- |
 | `VITE_API_URL` | The deployed API Gateway HTTP API base URL |
-| `VITE_USER_POOL_ID` | Cognito user pool ID |
-| `VITE_USER_POOL_CLIENT_ID` | Cognito public app client ID |
+| `VITE_USER_POOL_ID` | `ap-south-1_N8YNG5m3g` |
+| `VITE_USER_POOL_CLIENT_ID` | `4ns2p35pa96hidaisl2126dk76` |
 | `VITE_REGION` | `ap-south-1` |
 | `VITE_USE_MOCK` | `false` |
 
@@ -41,9 +154,10 @@ the user to the branded sign-in screen with a re-login notice; a 403 shows the
 backend permission message or a role-specific fallback.
 
 For React Router deep links, configure an Amplify Hosting rewrite with source
-`</^[^.]+$/>`, target `/index.html`, and status `200 (Rewrite)`. It routes
-extensionless app paths to the SPA without rewriting JavaScript, CSS, or image
-assets.
+`</^[^.]+$/>`, target `/index.html`, and status `200 (Rewrite)`. This is
+optional if users only open the app root, but needed for direct navigation or
+refreshes on client-side routes. It routes extensionless app paths to the SPA
+without rewriting JavaScript, CSS, or image assets.
 
 For the API Gateway HTTP API CORS configuration, allow the exact Amplify
 branch origin(s) and any custom domain, plus `http://localhost:5173` for local
@@ -108,13 +222,17 @@ function resource policy, not on its execution role.
 The Node.js scripts in `scripts/` seed and verify demo data, reset only the
 deterministic demo records, and exercise the concurrent-claim API behavior.
 They require Node.js 20.6 or newer. Copy `scripts/.env.example` to
-`scripts/.env`, fill in the deployed table names and configuration, then run
-from the repository root in PowerShell:
+`scripts/.env`, fill in the AWS profile/region, deployed table names, API URL,
+Cognito app client ID, and test account credentials, then run from the
+repository root in PowerShell:
 
 ```powershell
+Copy-Item scripts/.env.example scripts/.env
 node scripts/seed.mjs
 node --env-file=scripts/.env scripts/audit.mjs
 node scripts/reset-demo.mjs
+node scripts/race-test.mjs
+node scripts/midroute-test.mjs
 ```
 
 `seed.mjs` loads `scripts/.env` directly and gives its values precedence over
@@ -132,7 +250,8 @@ the tight case: one 10-blanket bundle and two shelters each needing exactly 10.
 
 The reset script requires `DEMO_RESET_CONFIRM=YES` and removes deliveries
 referencing deterministic `demo-` records and the `bnd-test-1`/`req-2001`
-mid-route fixture before reseeding. The race test requires
+mid-route fixture before reseeding. Run it before recording a demo, followed by
+`audit.mjs`, and record only if both complete cleanly. The race test requires
 `RACE_TEST_CONFIRM=I_OWN_THIS_API`, two Cognito volunteer
 accounts, an API URL, and the demo bundle/request IDs. Run it only against an
 API and test accounts you control:
@@ -148,20 +267,22 @@ uses file values in preference to shell variables. It sends `USERNAME` and
 using `USER_PASSWORD_AUTH`. It prints the client ID, usernames, and passwords'
 lengths only, never their values.
 
-The race test sends 10 parallel claims and succeeds only when exactly one
-returns HTTP 201 and the other nine return HTTP 409. `audit.mjs` scans the
-configured request and delivery tables and checks the stock invariant for
-every non-cancelled request. The scripts use the AWS SDK default credential
-chain (or `AWS_PROFILE`) and do not print passwords or tokens.
+The race test sends 20 parallel claims by default and succeeds only when
+exactly one returns HTTP 201 and the other 19 return HTTP 409. Set
+`RACE_CONCURRENCY` to override the request count. The current Lambda
+concurrency quota is 400. `audit.mjs` scans the configured request and
+delivery tables and checks the stock invariant for every non-cancelled
+request. The scripts use the AWS SDK default credential chain (or
+`AWS_PROFILE`) and do not print passwords or tokens.
 
 `midroute-test.mjs` verifies that cancelling a request after a volunteer claims
 it flags the delivery and adds a `DELIVERY_REVIEW_REQUIRED` feed event. It
 needs a shelter login in `SHELTER_USERNAME`/`SHELTER_PASSWORD` or
 `DEMO_SHELTER_USERNAME`/`DEMO_SHELTER_PASSWORD`, and
-`MIDROUTE_TEST_CONFIRM=I_OWN_THIS_API`. The test cancels request `req-2001`
-after resetting its test bundle, request, and prior deliveries. It leaves the
-request cancelled and its delivery in review, so run it only with disposable
-test data:
+`MIDROUTE_TEST_CONFIRM=I_OWN_THIS_API`. The test resets its `bnd-test-1` and
+`req-2001` fixtures and prior deliveries, then cancels the request. It leaves
+the request cancelled and its delivery in review, so run it only with
+disposable test data:
 
 ```powershell
 node scripts/midroute-test.mjs
@@ -172,3 +293,18 @@ and requests tables for seeding. Reset additionally needs `dynamodb:Scan` and
 `dynamodb:BatchWriteItem` on the deliveries table; audit needs `dynamodb:Scan`
 on the requests and deliveries tables. Scope each permission to those table
 ARNs.
+
+## Limitations and next steps
+
+- The race test defaults to 20 simultaneous requests against the current
+  Lambda concurrency quota of 400; `RACE_CONCURRENCY` can adjust the batch.
+- Configure the Amplify SPA rewrite if deep links or route refreshes need to
+  work; see [Amplify Hosting](#amplify-hosting).
+- Optional stretch work: Amazon Location Service for managed maps/geocoding,
+  and Amazon Bedrock for assistance with donation or delivery coordination.
+  Neither is required for the current app.
+
+## AI tools used
+
+GitHub Copilot in VS Code was used for code assistance, debugging, and
+documentation. Product design, testing, and review were done by the team.

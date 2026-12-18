@@ -48,7 +48,7 @@ test('race auth uses normalized .env values over shell values without changing t
   }
 })
 
-test('race request batch launches ten concurrent claims with one success and nine conflicts', async () => {
+test('race request batch launches twenty concurrent claims with one success and nineteen conflicts', async () => {
   let started = 0
   let active = 0
   let maxActive = 0
@@ -65,10 +65,10 @@ test('race request batch launches ten concurrent claims with one success and nin
   const conflicts = results.filter((result) => result.status === 409)
   const unexpected = results.filter((result) => result.status !== 201 && result.status !== 409)
 
-  assert.equal(requestCount, 10)
-  assert.equal(started, 10)
-  assert.equal(maxActive, 10)
+  assert.equal(requestCount, 20)
+  assert.equal(started, 20)
+  assert.equal(maxActive, 20)
   assert.equal(successes.length, 1)
-  assert.equal(conflicts.length, 9)
+  assert.equal(conflicts.length, 19)
   assert.equal(unexpected.length, 0)
 })

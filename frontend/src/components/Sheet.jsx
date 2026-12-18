@@ -18,6 +18,16 @@ export default function Sheet({ open, title, onClose, children }) {
       className="sheet"
       aria-labelledby="sheet-title"
       onClose={onClose}
+      onCancel={(event) => {
+        event.preventDefault()
+        onClose()
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          onClose()
+        }
+      }}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}

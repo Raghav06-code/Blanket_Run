@@ -23,7 +23,7 @@
   --color-info-bg: #e0edf5;
   --color-info-border: #b6d2e2;
   --color-danger-text: #7d3026;
-  --color-danger-button-text: #ffffff;
+  --color-danger-button-text: #422722;
   --color-danger-bg: #f9e8e4;
   --color-danger-border: #e8bbb1;
   --progress-delivered: #2e7450;
@@ -36,7 +36,7 @@
   --text-primary: #172936;
   --text-secondary: #435b6b;
   --border: #d4e0e7;
-  --border-strong: #9db1bf;
+  --border-strong: #738b99;
   --accent: var(--color-warm);
   --accent-text: #ffffff;
   --button-primary-text: #ffffff;

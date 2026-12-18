@@ -98,6 +98,7 @@ export default function AppShell({ user, signOut }) {
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       <header className="topbar">
         <Link className="brand-lockup" to="/" aria-label="Blanket Run home">
           <span className="brand-lockup__mark" aria-hidden="true">BR</span>
@@ -130,7 +131,7 @@ export default function AppShell({ user, signOut }) {
         <aside className="app-shell__sidebar">
           <Navigation roles={roles} />
         </aside>
-        <main className="app-content" id="main-content">
+        <main className="app-content" id="main-content" tabIndex="-1">
           <Outlet context={{ hasRole, locationId, onToast: notify }} />
         </main>
       </div>

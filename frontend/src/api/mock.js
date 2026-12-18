@@ -5,14 +5,14 @@ const mockUserId = 'mock-volunteer'
 let nextId = 1
 
 const locations = [
-  { locationId: 'point-central', type: 'COLLECTION_POINT', name: 'Central Library', area: 'Shivajinagar', lat: 18.5308, lng: 73.8475, contact: 'Central collection team' },
-  { locationId: 'point-east', type: 'COLLECTION_POINT', name: 'East Community Hall', area: 'Koregaon Park', lat: 18.5362, lng: 73.8958, contact: 'East collection team' },
-  { locationId: 'point-west', type: 'COLLECTION_POINT', name: 'West Youth Centre', area: 'Aundh', lat: 18.559, lng: 73.8077, contact: 'West collection team' },
-  { locationId: 'point-south', type: 'COLLECTION_POINT', name: 'South Market Hub', area: 'Kothrud', lat: 18.5074, lng: 73.8077, contact: 'South collection team' },
-  { locationId: 'shelter-north', type: 'SHELTER', name: 'Northside Night Shelter', area: 'Shivajinagar', lat: 18.5366, lng: 73.8414, contact: 'Northside shelter desk' },
-  { locationId: 'shelter-east', type: 'SHELTER', name: 'Riverbend Shelter', area: 'Mundhwa', lat: 18.5292, lng: 73.9301, contact: 'Riverbend shelter desk' },
-  { locationId: 'shelter-west', type: 'SHELTER', name: 'Aundh Care Home', area: 'Aundh', lat: 18.5596, lng: 73.8083, contact: 'Aundh shelter desk' },
-  { locationId: 'shelter-south', type: 'SHELTER', name: 'Kothrud Community Shelter', area: 'Kothrud', lat: 18.5071, lng: 73.8072, contact: 'Kothrud shelter desk' },
+  { locationId: 'point-central', type: 'COLLECTION_POINT', name: 'Anna Nagar', area: 'Anna Nagar', lat: 13.085, lng: 80.2101, contact: 'Anna Nagar collection team' },
+  { locationId: 'point-east', type: 'COLLECTION_POINT', name: 'T. Nagar', area: 'T. Nagar', lat: 13.0418, lng: 80.2341, contact: 'T. Nagar collection team' },
+  { locationId: 'point-west', type: 'COLLECTION_POINT', name: 'Adyar', area: 'Adyar', lat: 13.0012, lng: 80.2565, contact: 'Adyar collection team' },
+  { locationId: 'point-south', type: 'COLLECTION_POINT', name: 'Velachery', area: 'Velachery', lat: 12.9815, lng: 80.218, contact: 'Velachery collection team' },
+  { locationId: 'shelter-north', type: 'SHELTER', name: 'Royapuram', area: 'Royapuram', lat: 13.1137, lng: 80.2954, contact: 'Royapuram shelter desk' },
+  { locationId: 'shelter-east', type: 'SHELTER', name: 'Perambur', area: 'Perambur', lat: 13.1167, lng: 80.2333, contact: 'Perambur shelter desk' },
+  { locationId: 'shelter-west', type: 'SHELTER', name: 'Egmore', area: 'Egmore', lat: 13.0732, lng: 80.2609, contact: 'Egmore shelter desk' },
+  { locationId: 'shelter-south', type: 'SHELTER', name: 'Mylapore', area: 'Mylapore', lat: 13.0368, lng: 80.2676, contact: 'Mylapore shelter desk' },
 ]
 
 const bundles = [
@@ -58,7 +58,7 @@ const deliveries = [
 
 const feed = [
   { feed: 'GLOBAL', ts: now - 3 * 60_000, type: 'DELIVERY_PICKED_UP', message: 'A volunteer is en route with 8 blankets.', actor: 'Volunteer' },
-  { feed: 'GLOBAL', ts: now - 5 * 60_000, type: 'BUNDLE_CREATED', message: 'A 10-blanket bundle is available at Central Library.', actor: 'Collection point host' },
+  { feed: 'GLOBAL', ts: now - 5 * 60_000, type: 'BUNDLE_CREATED', message: 'A 10-blanket bundle is available at Anna Nagar.', actor: 'Collection point host' },
 ]
 
 const clone = (value) => structuredClone(value)

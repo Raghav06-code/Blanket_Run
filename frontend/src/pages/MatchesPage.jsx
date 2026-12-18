@@ -20,7 +20,7 @@ function useMatchData() {
   return usePolling(async () => ({ matches: await getMatches() }))
 }
 
-function MatchCard({ match, index, highlighted, submitting, armed, onClaim, onSimulate }) {
+function MatchCard({ match, index, highlighted, submitting, simulating, armed, onClaim, onSimulate }) {
   const { bundle, request, collectionPoint, shelter } = match
 
   return (
@@ -66,6 +66,7 @@ function MatchCard({ match, index, highlighted, submitting, armed, onClaim, onSi
           className="button button--primary match-card__claim"
           type="button"
           disabled={submitting}
+          aria-busy={submitting}
           onClick={() => onClaim(match)}
         >
           {submitting ? 'Claiming…' : 'Claim this bundle'}
@@ -74,10 +75,11 @@ function MatchCard({ match, index, highlighted, submitting, armed, onClaim, onSi
           <button
             className="button button--quiet match-card__simulate"
             type="button"
-            disabled={submitting}
+            disabled={submitting || simulating}
+            aria-busy={simulating}
             onClick={() => onSimulate(match)}
           >
-            Simulate other volunteer claiming
+            {simulating ? 'Simulating claim…' : 'Simulate other volunteer claiming'}
           </button>
         )}
       </div>
@@ -91,6 +93,7 @@ export default function MatchesPage() {
   const { onToast } = useOutletContext()
   const navigate = useNavigate()
   const [submittingBundleId, setSubmittingBundleId] = useState(null)
+  const [simulatingBundleId, setSimulatingBundleId] = useState(null)
   const [highlightedMatchKey, setHighlightedMatchKey] = useState(null)
   const [armedBundleIds, setArmedBundleIds] = useState(() => new Set())
   const rankedMatches = useMemo(() => rankMatches(data?.matches), [data?.matches])
@@ -136,6 +139,7 @@ export default function MatchesPage() {
   }
 
   async function handleSimulateOtherVolunteer(match) {
+    setSimulatingBundleId(match.bundle.bundleId)
     try {
       await mockControls.simulateOtherVolunteerClaim(match.bundle.bundleId, match.request.requestId)
       setArmedBundleIds((current) => new Set(current).add(match.bundle.bundleId))
@@ -145,6 +149,8 @@ export default function MatchesPage() {
       })
     } catch (simulationError) {
       onToast({ tone: 'error', message: getFriendlyClaimError(simulationError) })
+    } finally {
+      setSimulatingBundleId(null)
     }
   }
 
@@ -203,6 +209,7 @@ export default function MatchesPage() {
               index={index}
               highlighted={highlightedMatchKey === matchKey(match)}
               submitting={submittingBundleId !== null}
+              simulating={simulatingBundleId === match.bundle.bundleId}
               armed={armedBundleIds.has(match.bundle.bundleId)}
               onClaim={handleClaim}
               onSimulate={handleSimulateOtherVolunteer}

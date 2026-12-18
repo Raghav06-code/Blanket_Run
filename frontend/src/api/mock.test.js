@@ -10,6 +10,19 @@ test('mock seed demonstrates both handoff races and preserves request stock', as
 
   assert.equal(locations.filter((location) => location.type === 'COLLECTION_POINT').length, 4)
   assert.equal(locations.filter((location) => location.type === 'SHELTER').length, 4)
+  assert.deepEqual(
+    locations.map(({ name, lat, lng }) => [name, lat, lng]),
+    [
+      ['Anna Nagar', 13.085, 80.2101],
+      ['T. Nagar', 13.0418, 80.2341],
+      ['Adyar', 13.0012, 80.2565],
+      ['Velachery', 12.9815, 80.218],
+      ['Royapuram', 13.1137, 80.2954],
+      ['Perambur', 13.1167, 80.2333],
+      ['Egmore', 13.0732, 80.2609],
+      ['Mylapore', 13.0368, 80.2676],
+    ],
+  )
   assert.equal(bundles.length, 12)
   assert.equal(requests.length, 6)
   assert.equal(bundles.filter((bundle) => bundle.itemType === 'BLANKET' && bundle.quantity === 10).length, 1)

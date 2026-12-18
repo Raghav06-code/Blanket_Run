@@ -2,6 +2,23 @@
   min-height: 100vh;
 }
 
+.skip-link {
+  position: fixed;
+  z-index: 50;
+  top: 0.5rem;
+  left: 0.5rem;
+  padding: 0.7rem 0.9rem;
+  transform: translateY(-160%);
+  border-radius: var(--radius-sm);
+  color: var(--button-primary-text);
+  background: var(--color-blue-strong);
+  font-weight: 750;
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
 .topbar {
   position: sticky;
   z-index: 10;
@@ -139,11 +156,17 @@
   padding: 0.35rem max(0.35rem, env(safe-area-inset-left)) calc(0.35rem + env(safe-area-inset-bottom));
   border-top: 1px solid var(--border);
   background: var(--surface-raised);
-  scrollbar-width: none;
+  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-width: thin;
 }
 
 .app-navigation::-webkit-scrollbar {
-  display: none;
+  height: 0.25rem;
+}
+
+.app-navigation::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--border-strong);
 }
 
 .app-navigation__link {
@@ -403,7 +426,9 @@
     min-height: calc(100vh - 4.25rem);
     padding-bottom: 3rem;
   }
+}
 
+@media (min-width: 1080px) {
   .demo-panel {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
@@ -412,6 +437,100 @@
   .demo-panel__actions {
     flex-direction: column;
     align-items: stretch;
+  }
+}
+
+.overview-section {
+  display: grid;
+  gap: 1rem;
+}
+
+.overview-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.overview-metric {
+  display: grid;
+  align-content: start;
+  gap: 0.3rem;
+  min-width: 0;
+  padding: clamp(0.75rem, 3vw, 1.15rem);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.overview-metric > span:first-child {
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.overview-metric strong {
+  color: var(--color-blue-strong);
+  font-size: clamp(1.7rem, 5vw, 2.25rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.overview-metric__detail {
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+
+.overview-metrics-skeleton {
+  padding: 0 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.overview-links {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.overview-link {
+  display: grid;
+  gap: 0.25rem;
+  min-height: 5rem;
+  align-content: center;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  background: var(--surface);
+  text-decoration: none;
+}
+
+.overview-link:hover {
+  border-color: var(--color-blue-strong);
+  background: var(--color-blue-soft);
+}
+
+.overview-link strong {
+  color: var(--color-blue-strong);
+  font-size: 0.95rem;
+}
+
+.overview-link span {
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.overview-link:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+@media (min-width: 720px) {
+  .overview-links {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -428,5 +547,18 @@
 
   .demo-panel__actions {
     display: grid;
+  }
+}
+
+@media (max-width: 340px) {
+  .topbar {
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    padding: 0.5rem 0.75rem;
+  }
+
+  .topbar__account {
+    width: 100%;
+    justify-content: flex-end;
   }
 }

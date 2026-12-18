@@ -41,7 +41,7 @@ try {
   const fileEnv = await loadEnvFile(new URL('./.env', import.meta.url))
   printLine('Loaded scripts/.env; its values override existing shell variables.', 'cyan')
   if (requiredFileEnv('RACE_TEST_CONFIRM', fileEnv) !== 'I_OWN_THIS_API') {
-    throw new Error('Set RACE_TEST_CONFIRM=I_OWN_THIS_API to run 10 concurrent claims against the configured API.')
+    throw new Error(`Set RACE_TEST_CONFIRM=I_OWN_THIS_API to run ${requestCount} concurrent claims against the configured API.`)
   }
 
   const endpoint = `${apiBaseUrl(fileEnv)}/deliveries`
@@ -111,7 +111,7 @@ try {
   }
 
   if (successes !== 1 || conflicts !== requestCount - 1 || unexpected.length > 0) {
-    throw new Error('Race test failed: expected exactly one 201 and nine 409 responses.')
+    throw new Error(`Race test failed: expected exactly one 201 and ${requestCount - 1} 409 responses.`)
   }
   printLine('Race test passed: exactly one volunteer claimed the bundle.', 'green')
 } catch (error) {

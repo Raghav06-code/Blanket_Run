@@ -43,11 +43,11 @@ EventBridge schedule (rate(5 minutes))
 | --- | --- |
 | AWS Amplify Hosting | Hosts the React/Vite single-page app and builds it from the `frontend/` monorepo app root. |
 | Amazon Cognito | Authenticates users and supplies the `volunteers`, `hosts`, `shelters`, and `admins` groups plus `custom:locationId`. |
-| Amazon API Gateway | Exposes an HTTP API with a JWT authorizer using the Cognito issuer and app-client audience; CORS allows localhost and the Amplify app, with an unauthenticated `OPTIONS` route for preflight. |
+| Amazon API Gateway | Exposes an HTTP API with a JWT authorizer using the Cognito issuer and app-client audience; CORS allows localhost and the Amplify app, with an unauthenticated `OPTIONS /{proxy+}` route for preflight. |
 | AWS Lambda | Runs `br-api` (Node.js routing, atomic claims, delivery actions, and QR check-in), `br-on-request-change` (stream worker), and `br-expire-claims` (scheduled worker). |
 | Amazon DynamoDB | Stores five on-demand tables; GSIs support ledger views, conditional transactions protect stock, and the requests stream triggers change handling. |
 | Amazon EventBridge | The `br-expire-claims-5min` rule runs at `rate(5 minutes)` to release expired claims. |
-| Amazon SNS | The `br-alerts` topic publishes email alerts when an active delivery needs review. |
+| Amazon SNS | The `br-alerts` topic publishes email alerts when an active delivery needs review (`arn:aws:sns:ap-south-1:202777634215:br-alerts`). |
 | Amazon CloudWatch | Collects Lambda logs for monitoring and troubleshooting. |
 | AWS IAM | The least-privilege `br-lambda-role` grants the Lambda functions only their required data, stream, SNS, and logging actions. |
 
@@ -86,8 +86,8 @@ requests and should report `0 violations`.
 
 `POST /deliveries` uses DynamoDB `TransactWriteItems`. The transaction checks
 that the bundle is still `AVAILABLE` and its quantity has not changed, and
-that the request is `OPEN`, has `qtyOpen >= qty`, and still has the expected
-version. Transaction conflicts are retried with bounded backoff. A verified
+that the request is `OPEN`, has `qtyOpen >= qty`, and
+`version = :rv`. Transaction conflicts are retried with bounded backoff. A verified
 20-way race returns exactly one `201 Created` and nineteen `409 Conflict`
 responses; `scripts/audit.mjs` reported zero violations before and after.
 
@@ -119,9 +119,13 @@ Demo sign-ins (shared demo password):
 | --- | --- | --- |
 | Volunteer 1 | `asha@example.com` | `Winter@2026Demo` |
 | Volunteer 2 | `ravi@example.com` | `Winter@2026Demo` |
-| Admin | `admin@example.com` | `Winter@2026Demo` |
-| Shelter (Royapuram) | `shelter-royapuram@example.com` | `Winter@2026Demo` |
 | Host (Anna Nagar) | `host-anna-nagar@example.com` | `Winter@2026Demo` |
+| Shelter (Royapuram) | `meena@example.com` or `shelter-royapuram@example.com` | `Winter@2026Demo` |
+| Admin | `admin@example.com` | `Winter@2026Demo` |
+| Admin and shelter (Royapuram) | `charunethra1@gmail.com` | `Winter@2026Demo` |
+
+The latter account belongs to both `admins` and `shelters` and has
+`custom:locationId=loc-sh-royapuram`.
 
 ## Run the frontend
 
@@ -143,10 +147,11 @@ for linting, or `npm test` for the mock handoff and stock-invariant checks.
 ## QR check-in
 
 Collection-point hosts use **Print label** on a bundle or **Print all labels**
-from the Host desk. Printable labels include an 8 × 6 cm QR code
-encoding `https://blanket-run-iym3os.amplify.app/checkin?b=<bundleId>` and
-the bundle ID in readable text. QR codes contain only the bundle ID and app
-URL, never secrets.
+from the Host desk. Printable labels are about 8 × 6 cm and include a QR code,
+readable bundle ID, item type, quantity, collection point, and “Scan at
+pickup”. The QR encodes
+`https://blanket-run-iym3os.amplify.app/checkin?b=<bundleId>`. It contains no
+secrets.
 
 Volunteers use **Scan to pick up** in My Runs to open the in-app camera
 scanner, or enter the printed bundle ID manually if there is no camera or
@@ -167,6 +172,32 @@ modify `qtyOpen` or `qtyDelivered`.
 Stable error codes are `BUNDLE_ID_REQUIRED`, `NO_ACTIVE_CLAIM`,
 `NEEDS_REVIEW`, `CLAIM_EXPIRED`, and `STATE_CHANGED`. QR codes are not
 credentials: security depends on the signed-in volunteer owning the claim.
+
+## Host and Admin experience
+
+The Host desk lists Bundle IDs and status, shows a friendly claimant label
+(email when available, otherwise a short volunteer ID), safely formats
+timestamps, and provides All, Available, Claimed, Picked Up, and Delivered
+filters with counts. Adding a bundle validates a positive integer quantity
+and shows a success toast with its ID.
+
+Admins without `custom:locationId` can select a collection point in the Host
+desk and label printing, or select a shelter in the Shelter desk. Admins can
+review the network summary (locations, available bundles, open requests,
+active deliveries, and flagged deliveries) and all network deliveries through
+`GET /deliveries`; the flagged count links to flagged runs in My Runs/review.
+`GET /deliveries/mine` also returns all deliveries to admins. An admin can
+also use `custom:locationId=loc-sh-royapuram` when assigned to that shelter.
+Non-admin users retain their assigned-location behavior.
+
+Shelter request creation sends the selected shelter's `locationId`.
+Editing/cancelling uses `expectedVersion`; admins can manage requests across
+shelters. If a token is stale after a group or location assignment changes,
+sign out, clear site data, and sign in again.
+
+The Matches page's 390px layout separates score, quantity, distance, and
+reason text, stacks the pickup/delivery route, and keeps the Claim button
+full-width inside its card. The desktop layout is unchanged.
 
 ## Amplify Hosting
 
@@ -193,7 +224,8 @@ The HTTP API JWT authorizer uses issuer
 audience `4ns2p35pa96hidaisl2126dk76`. Configure CORS for the localhost
 development origin and the Amplify app origin, allowing `GET`, `POST`,
 `PATCH`, `OPTIONS`, and the `Authorization` and `Content-Type` headers. The
-`OPTIONS` preflight route is unauthenticated.
+`OPTIONS /{proxy+}` preflight route is unauthenticated. The Lambda handler also
+returns an empty 200 for OPTIONS before authentication.
 
 For React Router deep links, configure an Amplify Hosting rewrite with source
 `</^[^.]+$/>`, target `/index.html`, and status `200 (Rewrite)`. This is
@@ -201,12 +233,11 @@ optional if users only open the app root, but needed for direct navigation or
 refreshes on client-side routes. It routes extensionless app paths to the SPA
 without rewriting JavaScript, CSS, or image assets.
 
-For the API Gateway HTTP API CORS configuration, allow the exact Amplify
-branch origin(s) and any custom domain, plus `http://localhost:5173` for local
-development. Allow methods `GET`, `POST`, `PATCH`, and `OPTIONS`; allow headers
-`Authorization` and `Content-Type`. Cookies are not used, so leave
-`Allow-Credentials` disabled. API Gateway handles preflight requests when CORS
-is configured there.
+For the API Gateway HTTP API CORS configuration, allow
+`http://localhost:5173` and `https://blanket-run-iym3os.amplify.app` (plus any
+configured custom domain). Allow methods `GET`, `POST`, `PATCH`, and `OPTIONS`;
+allow headers `Authorization` and `Content-Type`. Cookies are not used, so
+leave `Allow-Credentials` disabled.
 
 ## Backend functions
 
@@ -270,11 +301,13 @@ repository root in PowerShell:
 
 ```powershell
 Copy-Item scripts/.env.example scripts/.env
-node scripts/seed.mjs
+$env:DEMO_RESET_CONFIRM = "YES"
 node scripts/reset-demo.mjs
+node scripts/seed.mjs
 node --env-file=scripts/.env scripts/audit.mjs
 node scripts/race-test.mjs
 node --env-file=scripts/.env scripts/audit.mjs
+$env:MIDROUTE_TEST_CONFIRM = "I_OWN_THIS_API"
 node scripts/midroute-test.mjs
 ```
 
@@ -283,6 +316,9 @@ shell variables. `reset-demo.mjs` also loads that file directly; set
 `DEMO_RESET_CONFIRM=YES` in the file or in the shell environment before
 running it. The audit script reads process environment variables, so the
 `--env-file` option supplies the configured table names and AWS region.
+Set `RACE_TEST_CONFIRM=I_OWN_THIS_API` in `scripts/.env` before running the
+race test. The mid-route confirmation can be supplied in the shell as shown
+or in `scripts/.env`.
 
 `DEMO_LOCATIONS_JSON` must be a JSON array containing four real
 `COLLECTION_POINT` and four `SHELTER` entries, each with an `area`, `lat`, and
@@ -293,10 +329,12 @@ do not guess them. The first collection-point entry keeps ID
 Cognito location assignments. The seed includes 12 bundles, six requests, and
 the tight case: one 10-blanket bundle and two shelters each needing exactly 10.
 
-The reset script requires `DEMO_RESET_CONFIRM=YES` and removes deliveries
-referencing deterministic `demo-` records and the `bnd-test-1`/`req-2001`
-mid-route fixture before reseeding. Run it before recording a demo, followed by
-`audit.mjs`, and record only if both complete cleanly. The race test requires
+The reset script requires `DEMO_RESET_CONFIRM=YES` and touches only
+deterministic `demo-*` fixtures and the `bnd-test-1`/`req-2001` mid-route
+fixture. It does not remove manual curl/UI UUID records; delete those
+separately if they cause audit violations. Run the audit after reset and
+before/after the race, and proceed only if it reports zero violations. The
+race test requires
 `RACE_TEST_CONFIRM=I_OWN_THIS_API`, two Cognito volunteer
 accounts, an API URL, and the demo bundle/request IDs. Run it only against an
 API and test accounts you control:
@@ -322,8 +360,9 @@ stock invariant for every non-cancelled request. The scripts use the AWS SDK
 default credential chain (or `AWS_PROFILE`) and do not print passwords or
 tokens.
 
-`midroute-test.mjs` verifies that cancelling a request after a volunteer claims
-it flags the delivery and adds a `DELIVERY_REVIEW_REQUIRED` feed event. It
+`midroute-test.mjs` can be repeated: it resets its fixtures, then verifies
+that cancelling a request after a volunteer claims it flags the delivery and
+adds a `DELIVERY_REVIEW_REQUIRED` feed event. It
 needs a shelter login in `SHELTER_USERNAME`/`SHELTER_PASSWORD` or
 `DEMO_SHELTER_USERNAME`/`DEMO_SHELTER_PASSWORD`, and
 `MIDROUTE_TEST_CONFIRM=I_OWN_THIS_API`. The test resets its `bnd-test-1` and
@@ -349,6 +388,11 @@ ARNs.
 - SNS currently uses one confirmed demo email subscription. Production
   notifications need verified email addresses and any required push,
   WhatsApp, or SMS channels; SMS in India requires DLT compliance.
+- The SNS topic is `br-alerts` in `ap-south-1`. Demo notifications use
+  confirmed email subscriptions. Add another subscription with
+  `aws sns subscribe --topic-arn arn:aws:sns:ap-south-1:202777634215:br-alerts --protocol email --notification-endpoint <confirmed-demo-email>`
+  and confirm it using the AWS confirmation link. Do not rely on an
+  unconfirmed subscription.
 - Hosts and shelters need an admin verification process before an admin
   assigns their `custom:locationId`.
 - Maps use Leaflet and OpenStreetMap. Amazon Location Service for live traffic
@@ -356,6 +400,8 @@ ARNs.
 - The activity feed uses the constant `GLOBAL` partition key; shard by day or
   region if the feed grows to larger scale.
 - Offline or low-signal caching and an SMS fallback are future work.
+- Hindi and Tamil localization, a language switcher, and localization checks
+  are future work; these are not currently implemented.
 - QR labels contain only a bundle ID; pickup authorization relies on the
   signed-in volunteer owning the active claim.
 - Configure the Amplify SPA rewrite if deep links or route refreshes need to

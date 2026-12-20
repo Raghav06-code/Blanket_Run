@@ -37,8 +37,6 @@ request after a volunteer is already en route.
 
 ## Architecture
 
-![Blanket Run AWS architecture](docs/architecture.png)
-
 ```text
 React/Vite SPA on Amplify Hosting
   -> API Gateway HTTP API (Cognito JWT authorizer)

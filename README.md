@@ -3,9 +3,7 @@
 ## Judges: start here
 
 - **Live app:** https://blanket-run-iym3os.amplify.app
-- **Demo video:** https://youtu.be/<video-id>
-- **App screenshot:** ![Blanket Run app](docs/screenshot.png)
-- Screenshot placeholder: `docs/screenshot.png` is not present yet; add the app screenshot before submission.
+- **Demo video:** https://youtu.be/pqIyXqw9nYs
 - **Demo logins** (password for all: `Winter@2026Demo`):
   - Volunteer: `asha@example.com`
   - Host (Anna Nagar): `host-anna-nagar@example.com`

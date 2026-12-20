@@ -1,5 +1,21 @@
 # Blanket Run
 
+## Judges: start here
+
+- **Live app:** https://blanket-run-iym3os.amplify.app
+- **Demo video:** <YouTube link>
+- **Demo logins** (password for all: `Winter@2026Demo`):
+  - Volunteer: `asha@example.com`
+  - Host (Anna Nagar): `host-anna-nagar@example.com`
+  - Shelter (Royapuram): `shelter-royapuram@example.com`
+  - Admin: `admin@example.com`
+- **Proof of hard problems:**
+  - 20-way race: `node scripts/race-test.mjs` → 1×201 + 19×409; `node scripts/audit.mjs` → 0 violations
+  - Mid-route change: `node scripts/midroute-test.mjs` → `needsReview` + SNS + Redirect
+- **Architecture:** ![Architecture](docs/architecture.png)
+
+> The app has no destructive or bulk-delete API endpoint; demo data is reset locally with `scripts/reset-demo.mjs` before submission.
+
 Blanket Run is a winter donation-matching ledger connecting volunteers,
 collection-point hosts, and shelter coordinators so blankets and jackets get
 to people who need them.

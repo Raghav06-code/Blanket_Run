@@ -4,5 +4,8 @@ node_modules/
 dist/
 *.zip
 .env.aws
-.env.aws
 scripts/.env
+.cache/
+.vite/
+coverage/
+*.tsbuildinfo

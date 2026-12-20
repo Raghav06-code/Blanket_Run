@@ -1,4 +1,0 @@
-{"Version":"2012-10-17","Statement":[
- {"Effect":"Allow","Action":["dynamodb:GetItem","dynamodb:PutItem","dynamodb:UpdateItem","dynamodb:DeleteItem","dynamodb:Query","dynamodb:Scan","dynamodb:ConditionCheckItem"],
-  "Resource":["arn:aws:dynamodb:ap-south-1:202777634215:table/br-*","arn:aws:dynamodb:ap-south-1:202777634215:table/br-*/index/*"]},
- {"Effect":"Allow","Action":"sns:Publish","Resource":"arn:aws:sns:ap-south-1:202777634215:br-alerts"}]}

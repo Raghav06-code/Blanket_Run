@@ -3,7 +3,9 @@
 ## Judges: start here
 
 - **Live app:** https://blanket-run-iym3os.amplify.app
-- **Demo video:** <YouTube link>
+- **Demo video:** https://youtu.be/<video-id>
+- **App screenshot:** ![Blanket Run app](docs/screenshot.png)
+- Screenshot placeholder: `docs/screenshot.png` is not present yet; add the app screenshot before submission.
 - **Demo logins** (password for all: `Winter@2026Demo`):
   - Volunteer: `asha@example.com`
   - Host (Anna Nagar): `host-anna-nagar@example.com`
@@ -63,9 +65,9 @@ EventBridge schedule (rate(5 minutes))
 | AWS Lambda | Runs `br-api` (Node.js routing, atomic claims, delivery actions, and QR check-in), `br-on-request-change` (stream worker), and `br-expire-claims` (scheduled worker). |
 | Amazon DynamoDB | Stores five on-demand tables; GSIs support ledger views, conditional transactions protect stock, and the requests stream triggers change handling. |
 | Amazon EventBridge | The `br-expire-claims-5min` rule runs at `rate(5 minutes)` to release expired claims. |
-| Amazon SNS | The `br-alerts` topic publishes email alerts when an active delivery needs review (`arn:aws:sns:ap-south-1:202777634215:br-alerts`). |
+| Amazon SNS | The `br-alerts` topic in `ap-south-1` publishes email alerts when an active delivery needs review. |
 | Amazon CloudWatch | Collects Lambda logs for monitoring and troubleshooting. |
-| AWS IAM | The least-privilege `br-lambda-role` grants the Lambda functions only their required data, stream, SNS, and logging actions. |
+| AWS IAM | All three Lambda functions share one execution role (`br-lambda-role`) scoped to the `br-*` DynamoDB tables (Get/Put/Update/Query/Scan + ConditionCheck), `sns:Publish` on `br-alerts`, and CloudWatch Logs. Per-function least-privilege roles are a next step. |
 
 ## Data model and stock invariant
 
@@ -138,9 +140,9 @@ Demo sign-ins (shared demo password):
 | Host (Anna Nagar) | `host-anna-nagar@example.com` | `Winter@2026Demo` |
 | Shelter (Royapuram) | `meena@example.com` or `shelter-royapuram@example.com` | `Winter@2026Demo` |
 | Admin | `admin@example.com` | `Winter@2026Demo` |
-| Admin and shelter (Royapuram) | `charunethra1@gmail.com` | `Winter@2026Demo` |
+| Admin and shelter (Royapuram) | `admin2@example.com` | `Winter@2026Demo` |
 
-The latter account belongs to both `admins` and `shelters` and has
+This example account belongs to both `admins` and `shelters` and has
 `custom:locationId=loc-sh-royapuram`.
 
 ## Run the frontend
@@ -275,31 +277,12 @@ archive is written to `dist/<function-name>.zip`.
 
 ### Background Lambda IAM permissions
 
-Grant these data-plane actions to each function's execution role, scoped to the
-named table, index, topic, or stream ARN. DynamoDB transactions use the
-underlying `dynamodb:UpdateItem` and `dynamodb:PutItem` permissions; there is no
-`dynamodb:TransactWriteItems` IAM action. The Lambda service also needs the
-standard CloudWatch Logs permissions `logs:CreateLogGroup`,
-`logs:CreateLogStream`, and `logs:PutLogEvents` scoped to that function's log
-group. If the log group is pre-created, `logs:CreateLogGroup` can be omitted.
-Use `arn:aws:logs:${AWS_REGION}:${AWS_ACCOUNT_ID}:log-group:/aws/lambda/<function-name>:*`
-for the log-group resource.
-
-| Function | Actions | Resource scope |
-| --- | --- | --- |
-| `on-request-change` | `dynamodb:DescribeStream`, `dynamodb:GetRecords`, `dynamodb:GetShardIterator`, `dynamodb:ListStreams` | `arn:aws:dynamodb:${AWS_REGION}:${AWS_ACCOUNT_ID}:table/${REQUESTS_TABLE}/stream/*` |
-| `on-request-change` | `dynamodb:Query` | `arn:aws:dynamodb:${AWS_REGION}:${AWS_ACCOUNT_ID}:table/${DELIVERIES_TABLE}/index/byRequest` |
-| `on-request-change` | `dynamodb:UpdateItem`, `dynamodb:PutItem` | `arn:aws:dynamodb:${AWS_REGION}:${AWS_ACCOUNT_ID}:table/${DELIVERIES_TABLE}` and `arn:aws:dynamodb:${AWS_REGION}:${AWS_ACCOUNT_ID}:table/${EVENTS_TABLE}`, respectively |
-| `on-request-change` | `sns:Publish` | The exact ARN configured in `TOPIC_ARN` |
-| `expire-claims` | `dynamodb:Scan` | `arn:aws:dynamodb:${AWS_REGION}:${AWS_ACCOUNT_ID}:table/${DELIVERIES_TABLE}` |
-| `expire-claims` | `dynamodb:UpdateItem` | `arn:aws:dynamodb:${AWS_REGION}:${AWS_ACCOUNT_ID}:table/${DELIVERIES_TABLE}`, `arn:aws:dynamodb:${AWS_REGION}:${AWS_ACCOUNT_ID}:table/${BUNDLES_TABLE}`, and `arn:aws:dynamodb:${AWS_REGION}:${AWS_ACCOUNT_ID}:table/${REQUESTS_TABLE}` |
-
-Replace the example table names with the deployed table names. The Stream
-actions are for the Lambda event source mapping's poller; `on-request-change`
-also needs the data-plane actions listed above.
-
-Set `DELIVERIES_TABLE`, `EVENTS_TABLE`, and `TOPIC_ARN` on `on-request-change`.
-Set `DELIVERIES_TABLE`, `BUNDLES_TABLE`, and `REQUESTS_TABLE` on `expire-claims`.
+The current deployment uses the shared `br-lambda-role` for `br-api`,
+`br-on-request-change`, and `br-expire-claims`. It is scoped to the `br-*`
+DynamoDB tables with Get/Put/Update/Query/Scan and ConditionCheck permissions,
+`sns:Publish` on `br-alerts`, and CloudWatch Logs permissions. The request
+stream event source also requires its DynamoDB Streams read permissions.
+Per-function least-privilege roles are a next step.
 
 The EventBridge schedule needs a Lambda resource-policy permission allowing
 `events.amazonaws.com` to invoke the `expire-claims` function, scoped to the
@@ -401,12 +384,16 @@ ARNs.
 - The race test defaults to 20 simultaneous requests against the current
   Lambda concurrency quota of 400 and passes; `RACE_CONCURRENCY` can adjust
   the batch.
+- All three Lambda functions currently share `br-lambda-role`; per-function
+  roles are a next step.
+- There is no destructive or bulk-delete API endpoint; demo data is reset
+  locally with `scripts/reset-demo.mjs`.
 - SNS currently uses one confirmed demo email subscription. Production
   notifications need verified email addresses and any required push,
   WhatsApp, or SMS channels; SMS in India requires DLT compliance.
 - The SNS topic is `br-alerts` in `ap-south-1`. Demo notifications use
   confirmed email subscriptions. Add another subscription with
-  `aws sns subscribe --topic-arn arn:aws:sns:ap-south-1:202777634215:br-alerts --protocol email --notification-endpoint <confirmed-demo-email>`
+  `aws sns subscribe --topic-arn arn:aws:sns:ap-south-1:<account-id>:br-alerts --protocol email --notification-endpoint <confirmed-demo-email>`
   and confirm it using the AWS confirmation link. Do not rely on an
   unconfirmed subscription.
 - Hosts and shelters need an admin verification process before an admin
@@ -425,5 +412,4 @@ ARNs.
 
 ## AI tools used
 
-GitHub Copilot in VS Code was used for code assistance, debugging, and
-documentation. Product design, testing, and review were done by the team.
+GitHub Copilot in VS Code was used for code assistance, debugging, and documentation. No other AI coding tools were used. Product design, architecture, testing, and review were done by the team.
